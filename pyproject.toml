@@ -1,0 +1,10 @@
+[project]
+name = "snn-predictive-coding"
+version = "0.1.0"
+description = "MLP and predictive coding experiments"
+requires-python = ">=3.13"
+dependencies = [
+    "matplotlib>=3.11.2",
+    "numpy>=2.5.5",
+    "scikit-learn>=1.9.1",
+]

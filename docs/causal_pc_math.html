@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="zh-Hant" xml:lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>因果版 PC-SNN 的數學</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    svg {
+      height: auto;
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      border: none;
+      border-top: 1px solid #1a1a1a;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    /* CSS for syntax highlighting */
+    html { -webkit-text-size-adjust: 100%; }
+    pre > code.sourceCode { white-space: pre; position: relative; }
+    pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+    pre > code.sourceCode > span:empty { height: 1.2em; }
+    .sourceCode { overflow: visible; }
+    code.sourceCode > span { color: inherit; text-decoration: inherit; }
+    div.sourceCode { margin: 1em 0; }
+    pre.sourceCode { margin: 0; }
+    @media screen {
+    div.sourceCode { overflow: auto; }
+    }
+    @media print {
+    pre > code.sourceCode { white-space: pre-wrap; }
+    pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+    }
+    pre.numberSource code
+      { counter-reset: source-line 0; }
+    pre.numberSource code > span
+      { position: relative; left: -4em; counter-increment: source-line; }
+    pre.numberSource code > span > a:first-child::before
+      { content: counter(source-line);
+        position: relative; left: -1em; text-align: right; vertical-align: baseline;
+        border: none; display: inline-block;
+        -webkit-touch-callout: none; -webkit-user-select: none;
+        -khtml-user-select: none; -moz-user-select: none;
+        -ms-user-select: none; user-select: none;
+        padding: 0 4px; width: 4em;
+        color: #aaaaaa;
+      }
+    pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa;  padding-left: 4px; }
+    div.sourceCode
+      {   }
+    @media screen {
+    pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+    }
+    code span.al { color: #ff0000; font-weight: bold; } /* Alert */
+    code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } /* Annotation */
+    code span.at { color: #7d9029; } /* Attribute */
+    code span.bn { color: #40a070; } /* BaseN */
+    code span.bu { color: #008000; } /* BuiltIn */
+    code span.cf { color: #007020; font-weight: bold; } /* ControlFlow */
+    code span.ch { color: #4070a0; } /* Char */
+    code span.cn { color: #880000; } /* Constant */
+    code span.co { color: #60a0b0; font-style: italic; } /* Comment */
+    code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } /* CommentVar */
+    code span.do { color: #ba2121; font-style: italic; } /* Documentation */
+    code span.dt { color: #902000; } /* DataType */
+    code span.dv { color: #40a070; } /* DecVal */
+    code span.er { color: #ff0000; font-weight: bold; } /* Error */
+    code span.ex { } /* Extension */
+    code span.fl { color: #40a070; } /* Float */
+    code span.fu { color: #06287e; } /* Function */
+    code span.im { color: #008000; font-weight: bold; } /* Import */
+    code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } /* Information */
+    code span.kw { color: #007020; font-weight: bold; } /* Keyword */
+    code span.op { color: #666666; } /* Operator */
+    code span.ot { color: #007020; } /* Other */
+    code span.pp { color: #bc7a00; } /* Preprocessor */
+    code span.sc { color: #4070a0; } /* SpecialChar */
+    code span.ss { color: #bb6688; } /* SpecialString */
+    code span.st { color: #4070a0; } /* String */
+    code span.va { color: #19177c; } /* Variable */
+    code span.vs { color: #4070a0; } /* VerbatimString */
+    code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } /* Warning */
+  </style>
+</head>
+<body>
+<header id="title-block-header">
+<h1 class="title">因果版 PC-SNN 的數學</h1>
+</header>
+<nav id="TOC" role="doc-toc">
+<ul>
+<li><a href="#neurons" id="toc-neurons">1. 神經元與前向訊號</a></li>
+<li><a href="#objective" id="toc-objective">2.
+預測誤差與目標函數</a></li>
+<li><a href="#eligibility" id="toc-eligibility">3. Surrogate 斜率與
+eligibility</a>
+<ul>
+<li><a href="#先固定其他東西只動一條權重"
+id="toc-先固定其他東西只動一條權重">先固定其他東西，只動一條權重</a></li>
+<li><a href="#用兩個時間步算一次"
+id="toc-用兩個時間步算一次">用兩個時間步算一次</a></li>
+</ul></li>
+<li><a href="#weight-update" id="toc-weight-update">4.
+局部權重梯度與下降</a></li>
+<li><a href="#weight-transport" id="toc-weight-transport">5.
+隱藏膜電位回饋與 weight transport</a>
+<ul>
+<li><a href="#讀取轉置權重仍然算局部嗎"
+id="toc-讀取轉置權重仍然算局部嗎">讀取轉置權重仍然算局部嗎？</a></li>
+</ul></li>
+<li><a href="#verification" id="toc-verification">6.
+目前驗證到哪裡</a></li>
+</ul>
+</nav>
+<p>這份筆記對照 <a href="../causal_pc.py">causal_pc.py</a>
+的單向時間掃描版本。若要拆掉 <strong>weight
+transport</strong>，要改的是<a
+href="#weight-transport">輸出誤差回到隱藏層的那一行</a>。前向
+IF、局部目標函數和兩層的 eligibility 都有各自的公式。</p>
+<h2 id="neurons">1. 神經元與前向訊號</h2>
+<p>時間
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>t</mi><mo>=</mo><mn>0</mn><mo>,</mo><mi>…</mi><mo>,</mo><mi>T</mi><mo>−</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">t=0,\ldots,T-1</annotation></semantics></math>
+以離散步計算。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>v</mi><mi>t</mi></msub><annotation encoding="application/x-tex">v_t</annotation></semantics></math>
+是上一步重置後留下的膜電位，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>q</mi><mi>t</mi></msub><annotation encoding="application/x-tex">q_t</annotation></semantics></math>
+是這一步加進去的電荷，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>u</mi><mi>t</mi></msub><annotation encoding="application/x-tex">u_t</annotation></semantics></math>
+是重置前的電位。每顆 IF 神經元都做：</p>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>u</mi><mi>t</mi></msub><mo>=</mo><msub><mi>v</mi><mi>t</mi></msub><mo>+</mo><msub><mi>q</mi><mi>t</mi></msub><mo>,</mo><mspace width="2.0em"></mspace><msub><mi>s</mi><mi>t</mi></msub><mo>=</mo><mn>𝟏</mn><mo stretchy="false" form="prefix">[</mo><msub><mi>u</mi><mi>t</mi></msub><mo>≥</mo><mi>θ</mi><mo stretchy="false" form="postfix">]</mo><mo>,</mo><mspace width="2.0em"></mspace><msub><mi>v</mi><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>=</mo><msub><mi>u</mi><mi>t</mi></msub><mo>−</mo><mi>θ</mi><msub><mi>s</mi><mi>t</mi></msub><mi>.</mi></mrow><annotation encoding="application/x-tex">
+u_t = v_t + q_t,\qquad
+s_t = \mathbf{1}[u_t \geq \theta],\qquad
+v_{t+1} = u_t - \theta s_t.
+</annotation></semantics></math></p>
+<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>θ</mi><mo>=</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">\theta=1</annotation></semantics></math>，初始電位為零。膜電位不漏電，每步最多放一顆
+spike。重置是扣掉一個閾值，因此超出的電荷會留下。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>q</mi><mi>t</mi></msub><annotation encoding="application/x-tex">q_t</annotation></semantics></math>
+已經是電荷，這裡沒有再乘時間步長。</p>
+<p>每筆樣本寫成一個橫排（row
+vector），權重矩陣放在右側。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>W</mi><mn>1</mn></msub><annotation encoding="application/x-tex">W_1</annotation></semantics></math>
+是輸入到隱藏層的權重，形狀為
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>64</mn><mo>×</mo><mn>32</mn></mrow><annotation encoding="application/x-tex">64\times32</annotation></semantics></math>；<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>W</mi><mn>2</mn></msub><annotation encoding="application/x-tex">W_2</annotation></semantics></math>
+是隱藏到輸出的權重，形狀為
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>32</mn><mo>×</mo><mn>10</mn></mrow><annotation encoding="application/x-tex">32\times10</annotation></semantics></math>。訓練時有以下訊號：</p>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr>
+<th style="text-align: left;">訊號</th>
+<th style="text-align: left;">電荷或活動</th>
+<th style="text-align: left;">角色</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">輸入 spike
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>a</mi><mi>t</mi></msub><annotation encoding="application/x-tex">a_t</annotation></semantics></math></td>
+<td style="text-align: left;">持續把
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0.5</mn><mi>x</mi></mrow><annotation encoding="application/x-tex">0.5x</annotation></semantics></math>
+送入輸入 IF</td>
+<td style="text-align: left;">較亮的像素更常放電</td>
+</tr>
+<tr>
+<td style="text-align: left;">隱藏預測
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mover><mi>h</mi><mo accent="true">̂</mo></mover><mi>t</mi></msub><annotation encoding="application/x-tex">\hat h_t</annotation></semantics></math></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msubsup><mi>q</mi><mi>t</mi><mi>h</mi></msubsup><mo>=</mo><msub><mi>a</mi><mi>t</mi></msub><msub><mi>W</mi><mn>1</mn></msub><mo>+</mo><msub><mi>b</mi><mn>1</mn></msub></mrow><annotation encoding="application/x-tex">q_t^h=a_t W_1+b_1</annotation></semantics></math></td>
+<td style="text-align: left;">預測輸入會引起的隱藏放電</td>
+</tr>
+<tr>
+<td style="text-align: left;">隱藏表徵
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>h</mi><mi>t</mi></msub><annotation encoding="application/x-tex">h_t</annotation></semantics></math></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msubsup><mi>q</mi><mi>t</mi><mi>h</mi></msubsup><mo>+</mo><msub><mi>f</mi><mi>t</mi></msub></mrow><annotation encoding="application/x-tex">q_t^h+f_t</annotation></semantics></math></td>
+<td style="text-align: left;">用另一組 IF 容納回饋，實際把 spike
+送往輸出</td>
+</tr>
+<tr>
+<td style="text-align: left;">輸出預測
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mover><mi>y</mi><mo accent="true">̂</mo></mover><mi>t</mi></msub><annotation encoding="application/x-tex">\hat y_t</annotation></semantics></math></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msubsup><mi>q</mi><mi>t</mi><mi>y</mi></msubsup><mo>=</mo><msub><mi>h</mi><mi>t</mi></msub><msub><mi>W</mi><mn>2</mn></msub><mo>+</mo><msub><mi>b</mi><mn>2</mn></msub></mrow><annotation encoding="application/x-tex">q_t^y=h_t W_2+b_2</annotation></semantics></math></td>
+<td style="text-align: left;">由當下的隱藏放電預測輸出</td>
+</tr>
+<tr>
+<td style="text-align: left;">教師活動
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>y</mi><mi>t</mi></msub><annotation encoding="application/x-tex">y_t</annotation></semantics></math></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>t</mi><mrow><mspace width="0.222em"></mspace><mrow><mi>mod</mi><mo>&#8289;</mo></mrow><mspace width="0.222em"></mspace><mn>4</mn></mrow><mo>=</mo><mn>3</mn></mrow><annotation encoding="application/x-tex">t\bmod4=3</annotation></semantics></math>
+時送 one-hot，其餘時間全零</td>
+<td style="text-align: left;">固定正確類別的目標序列</td>
+</tr>
+</tbody>
+</table>
+<p>兩組隱藏 IF 各有自己的膜電位。初始回饋
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>f</mi><mn>0</mn></msub><mo>=</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">f_0=0</annotation></semantics></math>。驗證時只跑自由前向的
+IF 鏈，拿各輸出單元在
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>T</mi><mo>=</mo><mn>32</mn></mrow><annotation encoding="application/x-tex">T=32</annotation></semantics></math>
+步內的放電總數做分類。</p>
+<h2 id="objective">2. 預測誤差與目標函數</h2>
+<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>α</mi><mo>=</mo><mn>1</mn><mo>−</mo><mrow><mi>exp</mi><mo>&#8289;</mo></mrow><mo stretchy="false" form="prefix">(</mo><mi>−</mi><mn>1</mn><mi>/</mi><mn>2</mn><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\alpha=1-\exp(-1/2)</annotation></semantics></math>
+是目前實作的低通係數。先做活動差，再濾成誤差 trace：</p>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mtable><mtr><mtd columnalign="right" style="text-align: right; padding-right: 0"><msubsup><mi>e</mi><mi>t</mi><mi>h</mi></msubsup></mtd><mtd columnalign="left" style="text-align: left; padding-left: 0"><mo>=</mo><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><mi>α</mi><mo stretchy="false" form="postfix">)</mo><msubsup><mi>e</mi><mrow><mi>t</mi><mo>−</mo><mn>1</mn></mrow><mi>h</mi></msubsup><mo>+</mo><mi>α</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>h</mi><mi>t</mi></msub><mo>−</mo><msub><mover><mi>h</mi><mo accent="true">̂</mo></mover><mi>t</mi></msub><mo stretchy="false" form="postfix">)</mo><mo>,</mo></mtd></mtr><mtr><mtd columnalign="right" style="text-align: right; padding-right: 0"><msubsup><mi>e</mi><mi>t</mi><mi>y</mi></msubsup></mtd><mtd columnalign="left" style="text-align: left; padding-left: 0"><mo>=</mo><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><mi>α</mi><mo stretchy="false" form="postfix">)</mo><msubsup><mi>e</mi><mrow><mi>t</mi><mo>−</mo><mn>1</mn></mrow><mi>y</mi></msubsup><mo>+</mo><mi>α</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>y</mi><mi>t</mi></msub><mo>−</mo><msub><mover><mi>y</mi><mo accent="true">̂</mo></mover><mi>t</mi></msub><mo stretchy="false" form="postfix">)</mo><mi>.</mi></mtd></mtr></mtable><annotation encoding="application/x-tex">
+\begin{aligned}
+e_t^h &amp;=(1-\alpha)e_{t-1}^h+\alpha(h_t-\hat h_t),\\
+e_t^y &amp;=(1-\alpha)e_{t-1}^y+\alpha(y_t-\hat y_t).
+\end{aligned}
+</annotation></semantics></math></p>
+<p>兩條 trace
+都從零開始。因為濾波是線性的，先做差再濾，等於先分別濾波再做差。batch
+大小為
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>N</mi><annotation encoding="application/x-tex">N</annotation></semantics></math>，程式回報的
+PC energy 為：</p>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>E</mi><mo>=</mo><mfrac><mn>1</mn><mrow><mn>2</mn><mi>N</mi><mi>T</mi></mrow></mfrac><munderover><mo>∑</mo><mrow><mi>n</mi><mo>=</mo><mn>1</mn></mrow><mi>N</mi></munderover><munderover><mo>∑</mo><mrow><mi>t</mi><mo>=</mo><mn>0</mn></mrow><mrow><mi>T</mi><mo>−</mo><mn>1</mn></mrow></munderover><mo minsize="120%" maxsize="120%" stretchy="true" form="prefix">(</mo><mo stretchy="false" form="postfix">∥</mo><msubsup><mi>e</mi><mrow><mi>n</mi><mo>,</mo><mi>t</mi></mrow><mi>h</mi></msubsup><msubsup><mo stretchy="false" form="postfix">∥</mo><mn>2</mn><mn>2</mn></msubsup><mi>+</mi><mo stretchy="false" form="postfix">∥</mo><msubsup><mi>e</mi><mrow><mi>n</mi><mo>,</mo><mi>t</mi></mrow><mi>y</mi></msubsup><msubsup><mo stretchy="false" form="postfix">∥</mo><mn>2</mn><mn>2</mn></msubsup><mo minsize="120%" maxsize="120%" stretchy="true" form="postfix">)</mo><mi>.</mi></mrow><annotation encoding="application/x-tex">
+E = \frac{1}{2NT}\sum_{n=1}^{N}\sum_{t=0}^{T-1}
+\bigl(\|e_{n,t}^h\|_2^2+\|e_{n,t}^y\|_2^2\bigr).
+</annotation></semantics></math></p>
+<p>每層只用自己的誤差算權重更新。加總後的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>E</mi><annotation encoding="application/x-tex">E</annotation></semantics></math>
+僅供記錄及數值檢查。權重更新把當次產生的表徵、回饋和教師序列視為給定，取各層預測項的局部偏導。若要對整個閉環系統取總導數，還會有「權重改變
+→ 回饋和表徵跟著變 →
+其他誤差改變」的項。此處的局部偏導只涵蓋表中的預測路徑。</p>
+<h2 id="eligibility">3. Surrogate 斜率與 eligibility</h2>
+<p>前向放電由硬閾值決定。計算偏導時，用重置前的膜電位
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>u</mi><mrow><mi>j</mi><mo>,</mo><mi>t</mi></mrow></msub><annotation encoding="application/x-tex">u_{j,t}</annotation></semantics></math>
+算閾值附近的近似斜率：</p>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>g</mi><mrow><mi>j</mi><mo>,</mo><mi>t</mi></mrow></msub><mo>=</mo><mfrac><mn>0.5</mn><mrow><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>+</mo><mo stretchy="false" form="prefix">|</mo><msub><mi>u</mi><mrow><mi>j</mi><mo>,</mo><mi>t</mi></mrow></msub><mo>−</mo><mi>θ</mi><mo stretchy="false" form="prefix">|</mo><mi>/</mi><mn>0.5</mn><msup><mo stretchy="false" form="postfix">)</mo><mn>2</mn></msup></mrow></mfrac><mo>,</mo><mspace width="2.0em"></mspace><mfrac><mrow><mi>∂</mi><msub><mi>s</mi><mrow><mi>j</mi><mo>,</mo><mi>t</mi></mrow></msub></mrow><mrow><mi>∂</mi><msub><mi>u</mi><mrow><mi>j</mi><mo>,</mo><mi>t</mi></mrow></msub></mrow></mfrac><mo>≈</mo><msub><mi>g</mi><mrow><mi>j</mi><mo>,</mo><mi>t</mi></mrow></msub><mi>.</mi></mrow><annotation encoding="application/x-tex">
+g_{j,t}=\frac{0.5}{(1+|u_{j,t}-\theta|/0.5)^2},
+\qquad
+\frac{\partial s_{j,t}}{\partial u_{j,t}}\approx g_{j,t}.
+</annotation></semantics></math></p>
+<h3 id="先固定其他東西只動一條權重">先固定其他東西，只動一條權重</h3>
+<p>想像把突觸
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>i</mi><mo>→</mo><mi>j</mi></mrow><annotation encoding="application/x-tex">i\to j</annotation></semantics></math>
+的權重從
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>w</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub><annotation encoding="application/x-tex">w_{ij}</annotation></semantics></math>
+增加一點點
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>δ</mi><mi>w</mi></mrow><annotation encoding="application/x-tex">\delta w</annotation></semantics></math>，其他權重、bias
+和這次的突觸前活動序列都固定。我們追蹤這個改動對<strong>第
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>j</mi><annotation encoding="application/x-tex">j</annotation></semantics></math>
+顆預測神經元</strong>的影響。記號
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>∂</mi><msub><mi>v</mi><mrow><mi>j</mi><mo>,</mo><mi>t</mi></mrow></msub><mi>/</mi><mi>∂</mi><msub><mi>w</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub></mrow><annotation encoding="application/x-tex">\partial v_{j,t}/\partial w_{ij}</annotation></semantics></math>
+可以讀成「權重每增加一點，這一步開始時的膜電位會跟著變多少」。以下涉及放電的式子都沿用上面的
+surrogate 斜率。</p>
+<p><strong>第一步：加電荷。</strong> 把第
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>i</mi><annotation encoding="application/x-tex">i</annotation></semantics></math>
+條突觸的貢獻單獨寫出來。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msubsup><mi>q</mi><mrow><mi>j</mi><mo>,</mo><mi>t</mi></mrow><mrow><mi mathvariant="normal">o</mi><mi mathvariant="normal">t</mi><mi mathvariant="normal">h</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">r</mi></mrow></msubsup><annotation encoding="application/x-tex">q^{\mathrm{other}}_{j,t}</annotation></semantics></math>
+包含其他突觸和 bias。</p>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mtable><mtr><mtd columnalign="right" style="text-align: right; padding-right: 0"><msub><mi>u</mi><mrow><mi>j</mi><mo>,</mo><mi>t</mi></mrow></msub></mtd><mtd columnalign="left" style="text-align: left; padding-left: 0"><mo>=</mo><msub><mi>v</mi><mrow><mi>j</mi><mo>,</mo><mi>t</mi></mrow></msub><mo>+</mo><msub><mi>a</mi><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow></msub><msub><mi>w</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub><mo>+</mo><msubsup><mi>q</mi><mrow><mi>j</mi><mo>,</mo><mi>t</mi></mrow><mrow><mi mathvariant="normal">o</mi><mi mathvariant="normal">t</mi><mi mathvariant="normal">h</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">r</mi></mrow></msubsup><mo>,</mo></mtd></mtr><mtr><mtd columnalign="right" style="text-align: right; padding-right: 0"><msub><mi>d</mi><mrow><mi>i</mi><mi>j</mi><mo>,</mo><mi>t</mi></mrow></msub></mtd><mtd columnalign="left" style="text-align: left; padding-left: 0"><mo>≡</mo><mfrac><mrow><mi>∂</mi><msub><mi>u</mi><mrow><mi>j</mi><mo>,</mo><mi>t</mi></mrow></msub></mrow><mrow><mi>∂</mi><msub><mi>w</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub></mrow></mfrac><mo>=</mo><munder><munder><mfrac><mrow><mi>∂</mi><msub><mi>v</mi><mrow><mi>j</mi><mo>,</mo><mi>t</mi></mrow></msub></mrow><mrow><mi>∂</mi><msub><mi>w</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub></mrow></mfrac><mo accent="true">⏟</mo></munder><msub><mi>p</mi><mrow><mi>i</mi><mi>j</mi><mo>,</mo><mi>t</mi></mrow></msub></munder><mo>+</mo><msub><mi>a</mi><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow></msub><mi>.</mi></mtd></mtr></mtable><annotation encoding="application/x-tex">
+\begin{aligned}
+u_{j,t} &amp;= v_{j,t}+a_{i,t}w_{ij}+q^{\mathrm{other}}_{j,t},\\
+d_{ij,t}
+&amp;\equiv \frac{\partial u_{j,t}}{\partial w_{ij}}
+ = \underbrace{\frac{\partial v_{j,t}}{\partial w_{ij}}}_{p_{ij,t}}
+   + a_{i,t}.
+\end{aligned}
+</annotation></semantics></math></p>
+<p>例如這步
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>a</mi><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow></msub><mo>=</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">a_{i,t}=1</annotation></semantics></math>，權重加
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0.01</mn><annotation encoding="application/x-tex">0.01</annotation></semantics></math>，當步電荷也加
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0.01</mn><annotation encoding="application/x-tex">0.01</annotation></semantics></math>。如果這步沒收到
+spike，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>a</mi><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow></msub><mo>=</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">a_{i,t}=0</annotation></semantics></math>，當步電荷照舊，但舊電位仍可能帶著這條權重先前造成的影響
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>p</mi><mrow><mi>i</mi><mi>j</mi><mo>,</mo><mi>t</mi></mrow></msub><annotation encoding="application/x-tex">p_{ij,t}</annotation></semantics></math>。初始膜電位固定為零，所以
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>p</mi><mrow><mi>i</mi><mi>j</mi><mo>,</mo><mn>0</mn></mrow></msub><mo>=</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">p_{ij,0}=0</annotation></semantics></math>。</p>
+<p><strong>第二步：把電位的變化換成放電傾向。</strong>
+鏈式法則在這裡就是兩個變化率相乘：</p>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>k</mi><mrow><mi>i</mi><mi>j</mi><mo>,</mo><mi>t</mi></mrow></msub><mspace width="0.278em"></mspace><mo>≈</mo><mspace width="0.278em"></mspace><munder><munder><msub><mi>g</mi><mrow><mi>j</mi><mo>,</mo><mi>t</mi></mrow></msub><mo accent="true">⏟</mo></munder><mtext mathvariant="normal">電位每變一點，放電傾向變多少</mtext></munder><munder><munder><msub><mi>d</mi><mrow><mi>i</mi><mi>j</mi><mo>,</mo><mi>t</mi></mrow></msub><mo accent="true">⏟</mo></munder><mtext mathvariant="normal">權重每變一點，電位變多少</mtext></munder><mi>.</mi></mrow><annotation encoding="application/x-tex">
+k_{ij,t}
+\;\approx\;
+\underbrace{g_{j,t}}_{\text{電位每變一點，放電傾向變多少}}
+\underbrace{d_{ij,t}}_{\text{權重每變一點，電位變多少}}.
+</annotation></semantics></math></p>
+<p>前向輸出依然是 0 或
+1。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math>
+是學習時用的敏感度，數值可以是小數。</p>
+<p><strong>第三步：微分重置。</strong> 放電會扣掉
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>θ</mi><msub><mi>s</mi><mrow><mi>j</mi><mo>,</mo><mi>t</mi></mrow></msub></mrow><annotation encoding="application/x-tex">\theta s_{j,t}</annotation></semantics></math>。因此剛才對電位的影響
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>d</mi><annotation encoding="application/x-tex">d</annotation></semantics></math>，要扣掉
+surrogate 估計的「因為放電而扣掉更多電壓」的影響：</p>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>p</mi><mrow><mi>i</mi><mi>j</mi><mo>,</mo><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>≈</mo><msub><mi>d</mi><mrow><mi>i</mi><mi>j</mi><mo>,</mo><mi>t</mi></mrow></msub><mo>−</mo><mi>θ</mi><msub><mi>k</mi><mrow><mi>i</mi><mi>j</mi><mo>,</mo><mi>t</mi></mrow></msub><mo>=</mo><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><mi>θ</mi><msub><mi>g</mi><mrow><mi>j</mi><mo>,</mo><mi>t</mi></mrow></msub><mo stretchy="false" form="postfix">)</mo><msub><mi>d</mi><mrow><mi>i</mi><mi>j</mi><mo>,</mo><mi>t</mi></mrow></msub><mi>.</mi></mrow><annotation encoding="application/x-tex">
+p_{ij,t+1}
+\approx d_{ij,t}-\theta k_{ij,t}
+=(1-\theta g_{j,t})d_{ij,t}.
+</annotation></semantics></math></p>
+<p>這個
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>p</mi><mrow><mi>i</mi><mi>j</mi><mo>,</mo><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub><annotation encoding="application/x-tex">p_{ij,t+1}</annotation></semantics></math>
+會帶到下一步。所以這步沒有突觸前 spike
+時，也可能算出非零的放電敏感度。</p>
+<p><strong>第四步：跟著輸出 trace 濾波。</strong> 令
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>z</mi><mrow><mi>j</mi><mo>,</mo><mi>t</mi></mrow></msub><annotation encoding="application/x-tex">z_{j,t}</annotation></semantics></math>
+為<strong>預測 spike</strong> 的低通
+trace。它保留一部分上一時刻的值，再加入當步放電。兩邊逐項對權重微分：</p>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mtable><mtr><mtd columnalign="right" style="text-align: right; padding-right: 0"><msub><mi>z</mi><mrow><mi>j</mi><mo>,</mo><mi>t</mi></mrow></msub></mtd><mtd columnalign="left" style="text-align: left; padding-left: 0"><mo>=</mo><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><mi>α</mi><mo stretchy="false" form="postfix">)</mo><msub><mi>z</mi><mrow><mi>j</mi><mo>,</mo><mi>t</mi><mo>−</mo><mn>1</mn></mrow></msub><mo>+</mo><mi>α</mi><msub><mi>s</mi><mrow><mi>j</mi><mo>,</mo><mi>t</mi></mrow></msub><mo>,</mo></mtd></mtr><mtr><mtd columnalign="right" style="text-align: right; padding-right: 0"><msub><mi>λ</mi><mrow><mi>i</mi><mi>j</mi><mo>,</mo><mi>t</mi></mrow></msub></mtd><mtd columnalign="left" style="text-align: left; padding-left: 0"><mo>≡</mo><mfrac><mrow><mi>∂</mi><msub><mi>z</mi><mrow><mi>j</mi><mo>,</mo><mi>t</mi></mrow></msub></mrow><mrow><mi>∂</mi><msub><mi>w</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub></mrow></mfrac><mo>≈</mo><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><mi>α</mi><mo stretchy="false" form="postfix">)</mo><msub><mi>λ</mi><mrow><mi>i</mi><mi>j</mi><mo>,</mo><mi>t</mi><mo>−</mo><mn>1</mn></mrow></msub><mo>+</mo><mi>α</mi><msub><mi>k</mi><mrow><mi>i</mi><mi>j</mi><mo>,</mo><mi>t</mi></mrow></msub><mi>.</mi></mtd></mtr></mtable><annotation encoding="application/x-tex">
+\begin{aligned}
+z_{j,t} &amp;=(1-\alpha)z_{j,t-1}+\alpha s_{j,t},\\
+\lambda_{ij,t}
+&amp;\equiv\frac{\partial z_{j,t}}{\partial w_{ij}}
+\approx (1-\alpha)\lambda_{ij,t-1}+\alpha k_{ij,t}.
+\end{aligned}
+</annotation></semantics></math></p>
+<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>λ</mi><mrow><mi>i</mi><mi>j</mi><mo>,</mo><mi>t</mi></mrow></msub><annotation encoding="application/x-tex">\lambda_{ij,t}</annotation></semantics></math>
+就是本實作的 eligibility。每條突觸、每筆樣本各存一份，從零開始。bias
+可當成一條輸入恆為 1 的連線。第一層用隱藏<strong>預測</strong> IF
+的電位算
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>g</mi><annotation encoding="application/x-tex">g</annotation></semantics></math>，第二層用輸出
+IF 的電位算
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>g</mi><annotation encoding="application/x-tex">g</annotation></semantics></math>。</p>
+<h3 id="用兩個時間步算一次">用兩個時間步算一次</h3>
+<p>取
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>θ</mi><mo>=</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">\theta=1</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>w</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub><mo>=</mo><mn>0.5</mn></mrow><annotation encoding="application/x-tex">w_{ij}=0.5</annotation></semantics></math>。第
+0 步只有這條突觸送來 spike，重置前電位為
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0.5</mn><annotation encoding="application/x-tex">0.5</annotation></semantics></math>，所以沒放電。第
+1 步由<strong>其他</strong>突觸再送來
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0.5</mn><annotation encoding="application/x-tex">0.5</annotation></semantics></math>
+的電荷，電位抵達 1 並放電。表中的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>g</mi><annotation encoding="application/x-tex">g</annotation></semantics></math>
+用本程式的函數直接計算。</p>
+<table style="width:100%;">
+<colgroup>
+<col style="width: 14%" />
+<col style="width: 14%" />
+<col style="width: 14%" />
+<col style="width: 14%" />
+<col style="width: 14%" />
+<col style="width: 14%" />
+<col style="width: 14%" />
+</colgroup>
+<thead>
+<tr>
+<th style="text-align: left;">時間步</th>
+<th style="text-align: right;">本突觸活動
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>a</mi><annotation encoding="application/x-tex">a</annotation></semantics></math></th>
+<th style="text-align: right;">重置前電位
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>u</mi><annotation encoding="application/x-tex">u</annotation></semantics></math></th>
+<th style="text-align: right;">斜率
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>g</mi><annotation encoding="application/x-tex">g</annotation></semantics></math></th>
+<th style="text-align: right;">加電荷後的敏感度
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>d</mi><mo>=</mo><mi>p</mi><mo>+</mo><mi>a</mi></mrow><annotation encoding="application/x-tex">d=p+a</annotation></semantics></math></th>
+<th style="text-align: right;">放電敏感度
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>k</mi><mo>=</mo><mi>g</mi><mi>d</mi></mrow><annotation encoding="application/x-tex">k=gd</annotation></semantics></math></th>
+<th style="text-align: right;">留給下一步的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>p</mi><mo>=</mo><mi>d</mi><mo>−</mo><mi>k</mi></mrow><annotation encoding="application/x-tex">p=d-k</annotation></semantics></math></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">0</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">0.5</td>
+<td style="text-align: right;">0.125</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">0.125</td>
+<td style="text-align: right;">0.875</td>
+</tr>
+<tr>
+<td style="text-align: left;">1</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">1.0</td>
+<td style="text-align: right;">0.5</td>
+<td style="text-align: right;">0.875</td>
+<td style="text-align: right;">0.4375</td>
+<td style="text-align: right;">0.4375</td>
+</tr>
+</tbody>
+</table>
+<p>第 1 步這條突觸很安靜，但它在第 0 步送的電荷還影響這次放電。用程式的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>α</mi><mo>≈</mo><mn>0.3935</mn></mrow><annotation encoding="application/x-tex">\alpha\approx0.3935</annotation></semantics></math>，eligibility
+從
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>λ</mi><mn>0</mn></msub><mo>≈</mo><mn>0.0492</mn></mrow><annotation encoding="application/x-tex">\lambda_0\approx0.0492</annotation></semantics></math>
+增為
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>λ</mi><mn>1</mn></msub><mo>≈</mo><mn>0.2020</mn></mrow><annotation encoding="application/x-tex">\lambda_1\approx0.2020</annotation></semantics></math>。這就是晚一拍才出現的誤差，仍然能更新較早有貢獻的突觸的原因。</p>
+<h2 id="weight-update">4. 局部權重梯度與下降</h2>
+<p>對隱藏層，誤差是「實際表徵減去預測」。對輸出層，誤差是「教師減去預測」。給定這次的表徵和教師活動，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>∂</mi><msub><mi>e</mi><mrow><mi>j</mi><mo>,</mo><mi>t</mi></mrow></msub><mi>/</mi><mi>∂</mi><msub><mi>w</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub><mo>≈</mo><mi>−</mi><msub><mi>λ</mi><mrow><mi>i</mi><mi>j</mi><mo>,</mo><mi>t</mi></mrow></msub></mrow><annotation encoding="application/x-tex">\partial e_{j,t}/\partial w_{ij}\approx-\lambda_{ij,t}</annotation></semantics></math>。單步的平方誤差是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>e</mi><mn>2</mn></msup><mi>/</mi><mn>2</mn></mrow><annotation encoding="application/x-tex">e^2/2</annotation></semantics></math>，它對
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>e</mi><annotation encoding="application/x-tex">e</annotation></semantics></math>
+的導數是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>e</mi><annotation encoding="application/x-tex">e</annotation></semantics></math>。乘上誤差對權重的導數
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mi>λ</mi></mrow><annotation encoding="application/x-tex">-\lambda</annotation></semantics></math>，就得到了每步的權重梯度
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mi>e</mi><mi>λ</mi></mrow><annotation encoding="application/x-tex">-e\lambda</annotation></semantics></math>。因此兩層都用同一條公式：</p>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mtable><mtr><mtd columnalign="right" style="text-align: right; padding-right: 0"><msub><mi>G</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub></mtd><mtd columnalign="left" style="text-align: left; padding-left: 0"><mo>=</mo><mi>−</mi><mfrac><mn>1</mn><mrow><mi>N</mi><mi>T</mi></mrow></mfrac><munder><mo>∑</mo><mrow><mi>n</mi><mo>,</mo><mi>t</mi></mrow></munder><msub><mi>e</mi><mrow><mi>j</mi><mo>,</mo><mi>n</mi><mo>,</mo><mi>t</mi></mrow></msub><msub><mi>λ</mi><mrow><mi>i</mi><mi>j</mi><mo>,</mo><mi>n</mi><mo>,</mo><mi>t</mi></mrow></msub><mo>,</mo></mtd></mtr><mtr><mtd columnalign="right" style="text-align: right; padding-right: 0"><msub><mi>w</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub></mtd><mtd columnalign="left" style="text-align: left; padding-left: 0"><mo>←</mo><msub><mi>w</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub><mo>−</mo><mi>η</mi><msub><mi>G</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub><mi>.</mi></mtd></mtr></mtable><annotation encoding="application/x-tex">
+\begin{aligned}
+G_{ij} &amp;=-\frac{1}{NT}\sum_{n,t}e_{j,n,t}\lambda_{ij,n,t},\\
+w_{ij} &amp;\leftarrow w_{ij}-\eta G_{ij}.
+\end{aligned}
+</annotation></semantics></math></p>
+<p>例如某個輸出放得不夠，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>e</mi><mo>&gt;</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">e&gt;0</annotation></semantics></math>；若該突觸的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>λ</mi><mo>&gt;</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">\lambda&gt;0</annotation></semantics></math>，局部更新就會加大權重。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>λ</mi><annotation encoding="application/x-tex">\lambda</annotation></semantics></math>
+已包含 IF 重置和 trace 的時間效應。固定活動與相同的 surrogate
+斜率時，這個往前累積的局部梯度與倒序掃描同一層的結果一致。實驗中權重在一個
+batch 的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>T</mi><annotation encoding="application/x-tex">T</annotation></semantics></math>
+步內固定，結束後才用 SGD 套用累積值。</p>
+<h2 id="weight-transport">5. 隱藏膜電位回饋與 weight transport</h2>
+<p>連續 PC
+的隱藏狀態下降，有「減自己的預測誤差」和「沿輸出預測的敏感度修正」兩項。這版借用那個方向，但採用<strong>當步</strong>的
+surrogate
+斜率做近似，把修正加在<strong>下一步</strong>的隱藏表徵電荷：</p>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msubsup><mi>m</mi><mi>t</mi><mi>y</mi></msubsup><mo>=</mo><msubsup><mi>e</mi><mi>t</mi><mi>y</mi></msubsup><mo>⊙</mo><msubsup><mi>g</mi><mi>t</mi><mi>y</mi></msubsup><mo>,</mo><mspace width="2.0em"></mspace><menclose notation="box"><mrow><msub><mi>f</mi><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>=</mo><msub><mrow><mi>clip</mi><mo>&#8289;</mo></mrow><mrow><mo stretchy="false" form="prefix">[</mo><mi>−</mi><mn>0.5</mn><mo>,</mo><mspace width="0.167em"></mspace><mn>0.5</mn><mo stretchy="false" form="postfix">]</mo></mrow></msub><mrow><mo stretchy="true" form="prefix">(</mo><mi>γ</mi><mspace width="0.167em"></mspace><msubsup><mi>m</mi><mi>t</mi><mi>y</mi></msubsup><msubsup><mi>W</mi><mn>2</mn><mi>⊤</mi></msubsup><mo>−</mo><mn>0.25</mn><mspace width="0.167em"></mspace><msubsup><mi>e</mi><mi>t</mi><mi>h</mi></msubsup><mo stretchy="true" form="postfix">)</mo></mrow><mi>.</mi></mrow></menclose></mrow><annotation encoding="application/x-tex">
+m_t^y=e_t^y\odot g_t^y,\qquad
+\boxed{
+ f_{t+1}=\operatorname{clip}_{[-0.5,\,0.5]}
+ \left(\gamma\,m_t^y W_2^\top-0.25\,e_t^h\right).
+}
+</annotation></semantics></math></p>
+<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>γ</mi><annotation encoding="application/x-tex">\gamma</annotation></semantics></math>
+是 <code>--feedback-gain</code>。這裡的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msubsup><mi>m</mi><mi>t</mi><mi>y</mi></msubsup><annotation encoding="application/x-tex">m_t^y</annotation></semantics></math>
+直接乘當步的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msubsup><mi>g</mi><mi>t</mi><mi>y</mi></msubsup><annotation encoding="application/x-tex">g_t^y</annotation></semantics></math>，沒有對隱藏活動做整窗鬆弛。eligibility
+的時間遞推用在<strong>權重更新</strong>，沒有拿來算這條回饋。回饋用帶符號的連續電荷，程式不會回頭改已送出的
+spike。</p>
+<h3 id="讀取轉置權重仍然算局部嗎">讀取轉置權重仍然算局部嗎？</h3>
+<p><strong>算，這條式子在連線層級是局部的。</strong>
+把矩陣乘法攤開，隱藏單元
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>i</mi><annotation encoding="application/x-tex">i</annotation></semantics></math>
+從輸出層收到的訊號是：</p>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><msubsup><mi>m</mi><mi>t</mi><mi>y</mi></msubsup><msubsup><mi>W</mi><mn>2</mn><mi>⊤</mi></msubsup><msub><mo stretchy="false" form="postfix">)</mo><mi>i</mi></msub><mo>=</mo><munder><mo>∑</mo><mrow><mi>j</mi><mo>:</mo><mspace width="0.167em"></mspace><mi>i</mi><mo>→</mo><mi>j</mi></mrow></munder><munder><munder><mrow><msubsup><mi>e</mi><mrow><mi>j</mi><mo>,</mo><mi>t</mi></mrow><mi>y</mi></msubsup><msubsup><mi>g</mi><mrow><mi>j</mi><mo>,</mo><mi>t</mi></mrow><mi>y</mi></msubsup></mrow><mo accent="true">⏟</mo></munder><mrow><mi>j</mi><mrow><mspace width="0.333em"></mspace><mtext mathvariant="normal"> 傳來的訊號</mtext></mrow></mrow></munder><munder><munder><mrow><mo stretchy="false" form="prefix">(</mo><msub><mi>W</mi><mn>2</mn></msub><msub><mo stretchy="false" form="postfix">)</mo><mrow><mi>i</mi><mi>j</mi></mrow></msub></mrow><mo accent="true">⏟</mo></munder><mrow><mi>i</mi><mo>→</mo><mi>j</mi><mrow><mspace width="0.333em"></mspace><mtext mathvariant="normal"> 的前向權重</mtext></mrow></mrow></munder><mi>.</mi></mrow><annotation encoding="application/x-tex">
+(m_t^yW_2^\top)_i
+= \sum_{j:\,i\to j} \underbrace{e^y_{j,t}g^y_{j,t}}_{j\text{ 傳來的訊號}}
+  \underbrace{(W_2)_{ij}}_{i\to j\text{ 的前向權重}} .
+</annotation></semantics></math></p>
+<p>每一項只需要一個相鄰輸出單元的訊號和這對單元之間的權重，然後由隱藏單元
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>i</mi><annotation encoding="application/x-tex">i</annotation></semantics></math>
+加總。網路是全連接的，所以這裡加總十個輸出單元，但運算的依賴仍在相鄰兩層。</p>
+<p>乘同一個權重也有數學理由。當步的前向電荷是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msubsup><mi>q</mi><mrow><mi>j</mi><mo>,</mo><mi>t</mi></mrow><mi>y</mi></msubsup><mo>=</mo><msub><mo>∑</mo><mi>i</mi></msub><msub><mi>h</mi><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow></msub><mo stretchy="false" form="prefix">(</mo><msub><mi>W</mi><mn>2</mn></msub><msub><mo stretchy="false" form="postfix">)</mo><mrow><mi>i</mi><mi>j</mi></mrow></msub><mo>+</mo><mo stretchy="false" form="prefix">(</mo><msub><mi>b</mi><mn>2</mn></msub><msub><mo stretchy="false" form="postfix">)</mo><mi>j</mi></msub></mrow><annotation encoding="application/x-tex">q^y_{j,t}=\sum_i h_{i,t}(W_2)_{ij}+(b_2)_j</annotation></semantics></math>，因此把
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>h</mi><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow></msub><annotation encoding="application/x-tex">h_{i,t}</annotation></semantics></math>
+當成可微的電荷輸入時，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>∂</mi><msubsup><mi>q</mi><mrow><mi>j</mi><mo>,</mo><mi>t</mi></mrow><mi>y</mi></msubsup><mi>/</mi><mi>∂</mi><msub><mi>h</mi><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow></msub><mo>=</mo><mo stretchy="false" form="prefix">(</mo><msub><mi>W</mi><mn>2</mn></msub><msub><mo stretchy="false" form="postfix">)</mo><mrow><mi>i</mi><mi>j</mi></mrow></msub></mrow><annotation encoding="application/x-tex">\partial q^y_{j,t}/\partial h_{i,t}=(W_2)_{ij}</annotation></semantics></math>。用同一係數把下游訊號加回去，正好對應這段前向映射的敏感度。整條回饋仍是當步近似，因為程式另外用了
+surrogate 斜率、當下的 trace 誤差和一步延遲。</p>
+<p><strong>Weight transport 問的是這個係數怎麼取得。</strong> 在
+NumPy，用 <code>W2.T</code>
+就能讓正反兩個方向讀同一份數值。若硬體也讓兩個方向共用同一份參數，這個做法很自然。若把它畫成兩條各自有可塑性的定向突觸，就得解釋反向突觸如何取得前向突觸現在的權重，並在它每次學習後繼續跟上。這是<strong>參數取得與同步的假設</strong>。用獨立的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+是一個可以拿來測的放寬條件，同時也會改變隱藏單元收到的修正方向。</p>
+<p><strong>要拆的是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msubsup><mi>W</mi><mn>2</mn><mi>⊤</mi></msubsup><annotation encoding="application/x-tex">W_2^\top</annotation></semantics></math>。</strong>
+目前每條反向連線都即時讀取對應的前向權重。可以改用獨立的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>B</mi><mo>∈</mo><msup><mi>ℝ</mi><mrow><mn>10</mn><mo>×</mo><mn>32</mn></mrow></msup></mrow><annotation encoding="application/x-tex">B\in\mathbb{R}^{10\times32}</annotation></semantics></math>：</p>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msubsup><mi>q</mi><mi>t</mi><mi>y</mi></msubsup><mo>=</mo><msub><mi>h</mi><mi>t</mi></msub><msub><mi>W</mi><mn>2</mn></msub><mo>+</mo><msub><mi>b</mi><mn>2</mn></msub><mo>,</mo><mspace width="2.0em"></mspace><msub><mi>f</mi><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>=</mo><msub><mrow><mi>clip</mi><mo>&#8289;</mo></mrow><mrow><mo stretchy="false" form="prefix">[</mo><mi>−</mi><mn>0.5</mn><mo>,</mo><mspace width="0.167em"></mspace><mn>0.5</mn><mo stretchy="false" form="postfix">]</mo></mrow></msub><mrow><mo stretchy="true" form="prefix">(</mo><mi>γ</mi><mspace width="0.167em"></mspace><msubsup><mi>m</mi><mi>t</mi><mi>y</mi></msubsup><mi>B</mi><mo>−</mo><mn>0.25</mn><mspace width="0.167em"></mspace><msubsup><mi>e</mi><mi>t</mi><mi>h</mi></msubsup><mo stretchy="true" form="postfix">)</mo></mrow><mi>.</mi></mrow><annotation encoding="application/x-tex">
+q_t^y=h_t W_2+b_2,\qquad
+f_{t+1}=\operatorname{clip}_{[-0.5,\,0.5]}
+\left(\gamma\,m_t^y B-0.25\,e_t^h\right).
+</annotation></semantics></math></p>
+<table>
+<colgroup>
+<col style="width: 50%" />
+<col style="width: 50%" />
+</colgroup>
+<thead>
+<tr>
+<th style="text-align: left;">程式位置</th>
+<th style="text-align: left;">在
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+對照中怎麼處理</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td
+style="text-align: left;"><code>message = (output_error * output_slope) @ feedback_weights</code></td>
+<td style="text-align: left;">feedback_weights 可選用當前轉置或固定的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math></td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><code>output_charge = hidden_spikes @ self.weights[1] + self.biases[1]</code></td>
+<td style="text-align: left;">照舊用
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>W</mi><mn>2</mn></msub><annotation encoding="application/x-tex">W_2</annotation></semantics></math>
+產生前向預測</td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><code>traces[0/1].accumulate(...)</code></td>
+<td style="text-align: left;">保留同樣的 eligibility 和局部偏導公式</td>
+</tr>
+<tr>
+<td style="text-align: left;">膜電位重置、teacher clamp、batch SGD</td>
+<td style="text-align: left;">用同樣設定做配對比較</td>
+</tr>
+</tbody>
+</table>
+<p>若
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+固定初始化且之後不跟著
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>W</mi><mn>2</mn></msub><annotation encoding="application/x-tex">W_2</annotation></semantics></math>
+更新，反向路徑就只讀自己的參數。這樣移除的是<strong>精確對稱</strong>；輸出誤差仍會經反向連線送回隱藏層。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+改變後，隱藏表徵和誤差也會改變，所以第一層實際學到的權重會不同。可先讓
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+在每次更新後仍等於
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msubsup><mi>W</mi><mn>2</mn><mi>⊤</mi></msubsup><annotation encoding="application/x-tex">W_2^\top</annotation></semantics></math>，確認重構行為，再拿固定
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+做對照，並留意兩路回饋電荷的幅度及裁切比例。</p>
+<h2 id="verification">6. 目前驗證到哪裡</h2>
+<p>原本的開關對照中，seed 42 跑 30
+epochs，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>γ</mi><mo>=</mo><mn>8</mn></mrow><annotation encoding="application/x-tex">\gamma=8</annotation></semantics></math>
+時為
+89.17%，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>γ</mi><mo>=</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">\gamma=0</annotation></semantics></math>
+時為 72.78%，後者第一層權重完全沒動。共用權重版跑到 60 epochs 為 92.22%
+驗證準確率。</p>
+<p>固定
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+的新對照使用相同資料切分、回饋增益 8、學習率 1.0。每個 seed
+內共用相同前向初始權重和批次順序。30 epochs 後的驗證準確率如下。</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">回饋模式</th>
+<th style="text-align: right;">Seed 42</th>
+<th style="text-align: right;">Seed 43</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">tied，每次用當前
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msubsup><mi>W</mi><mn>2</mn><mi>⊤</mi></msubsup><annotation encoding="application/x-tex">W_2^\top</annotation></semantics></math></td>
+<td style="text-align: right;">89.17%</td>
+<td style="text-align: right;">90.00%</td>
+</tr>
+<tr>
+<td style="text-align: left;">frozen，複製初始
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msubsup><mi>W</mi><mn>2</mn><mi>⊤</mi></msubsup><annotation encoding="application/x-tex">W_2^\top</annotation></semantics></math>
+後固定</td>
+<td style="text-align: right;">91.11%</td>
+<td style="text-align: right;">89.44%</td>
+</tr>
+<tr>
+<td
+style="text-align: left;">random，固定的隨機方向，逐隱藏單元對齊初始權重範數</td>
+<td style="text-align: right;">85.56%</td>
+<td style="text-align: right;">75.28%</td>
+</tr>
+</tbody>
+</table>
+<p>凍結轉置與共用權重在第一個 batch 的梯度完全相同，後續凍結的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+保持初始值。這兩個 seed
+的結果顯示，保持初始方向就能接近共用權重版。固定隨機方向也能學，但在 30
+epochs
+時落後。對齊的是初始權重範數，實際回饋電荷和裁切比例仍可能不同。這輪只使用驗證集。</p>
+<p>重跑範例：</p>
+<div class="sourceCode" id="cb1"><pre
+class="sourceCode powershell"><code class="sourceCode powershell"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a>uv run <span class="op">--</span>offline python causal_pc<span class="op">.</span><span class="fu">py</span> <span class="op">--</span>epochs <span class="dv">30</span> <span class="op">--</span>feedback-gain <span class="dv">8</span> <span class="op">--</span>feedback-mode frozen</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>uv run <span class="op">--</span>offline python causal_pc<span class="op">.</span><span class="fu">py</span> <span class="op">--</span>epochs <span class="dv">30</span> <span class="op">--</span>feedback-gain <span class="dv">8</span> <span class="op">--</span>feedback-mode random <span class="op">--</span>seed <span class="dv">43</span></span></code></pre></div>
+<p><a href="causal_pc_math.md">Markdown 原檔</a></p>
+</body>
+</html>
