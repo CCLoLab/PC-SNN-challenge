@@ -34,7 +34,7 @@ FEEDBACK_MODES = ("tied", "frozen", "random")
 class CausalPC(SurrogatePC):
     """One hidden layer. Feedback changes its next input charge during training."""
 
-    def __init__(self, sizes, seed=42, feedback_gain=2.0, feedback_mode="tied"):
+    def __init__(self, sizes, seed=42, feedback_gain=8.0, feedback_mode="tied"):
         if len(sizes) != 3:
             raise ValueError("CausalPC requires exactly one hidden layer")
         if feedback_mode not in FEEDBACK_MODES:
@@ -105,7 +105,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--epochs", type=int, default=30)
     parser.add_argument("--lr", type=float, default=1.0)
-    parser.add_argument("--feedback-gain", type=float, default=2.0)
+    parser.add_argument("--feedback-gain", type=float, default=8.0)
     parser.add_argument("--feedback-mode", choices=FEEDBACK_MODES, default="tied")
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
