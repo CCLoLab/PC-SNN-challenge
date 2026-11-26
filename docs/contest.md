@@ -37,9 +37,9 @@
 
 ## 驗收與排行榜
 
-- **小測資先對答案。** `check.npz` 附有一組逐步 IF 與 eligibility 的中間結果，以及小網路做完一個 batch 的 PC energy、更新後參數和自由放電數。發行前建議先用參考版與不同後端試跑，再定正式容差。草案是浮點值 `atol=1e-5, rtol=1e-4`，整數放電結果完全一致。
-- **完整任務看學習成效。** 公開驗證門檻暫定 **90.00%（324/360）**，以及可重現、有限值的已訓練參數。以第 100 輪完成後的權重驗收。即使中途已達 90%，也必須跑完全部 100 輪；提交的結果須來自最後一次更新。小測資和更新規則也必須符合，單靠準確率過門檻不算通過。 NumPy 參考版跑完 100 輪為 **93.06%（335/360）**。同一套規則只要浮點運算順序不同，100 輪後就會分岔：我們用另一份獨立實作得到 342/360，改用 float32 得到 337/360，都屬正常。
-- **主榜排冷啟動時間。** 同一台機器，暫定三次、取中位數。由評測程式從外部量整條執行指令的牆鐘時間：程序啟動、必要編譯/JIT、初始化、讀檔、裝置搬移、預計算、訓練、驗證推論、裝置同步和寫出結果都算在內。輸入檔約 1.6 MB，讀寫時間大家相同，不另外扣除；計時的指令裡請勿畫圖。暖機另列。
+- **小測資先對答案。** `check.npz` 附有一組逐步 IF 與 eligibility 的中間結果，以及小網路做完一個 batch 的 PC energy、更新後參數和自由放電數。浮點值容差 `atol=1e-5, rtol=1e-4`，整數放電結果須完全一致；float32 實作已實測可以通過。**小測資必須呼叫跟完整訓練同一份程式碼**，不要另外寫一份只用來應付驗收的版本。
+- **完整任務看學習成效。** 公開驗證門檻暫定 **90.00%（324/360）**，以及有限值的已訓練參數。以第 100 輪完成後的權重驗收：主辦用你交的權重，以參考程式的自由推論自己算準確率，你輸出的 `predictions` 只做格式檢查。即使中途已達 90%，也必須跑完全部 100 輪；提交的結果須來自最後一次更新。小測資和更新規則也必須符合，單靠準確率過門檻不算通過。 NumPy 參考版跑完 100 輪為 **93.06%（335/360）**。同一套規則只要浮點運算順序不同，100 輪後就會分岔：我們用另一份獨立實作得到 342/360，改用 float32 得到 337/360，都屬正常。
+- **排行榜只排冷啟動時間。** 評測機是實驗室的 Jetson Orin Nano，連跑三次取中位數，每次上限 30 分鐘。由評測程式從外部量整條 `run.sh` 的牆鐘時間：程序啟動、必要編譯/JIT、初始化、讀檔、裝置搬移、預計算、訓練、驗證推論、裝置同步和寫出結果都算在內。輸入檔約 1.6 MB，讀寫時間大家相同，不另外扣除；計時的指令裡請勿畫圖。不另設暖機榜。
 
 ### 小測資欄位
 
@@ -54,7 +54,30 @@
 
 ## 怎麼交
 
-提交原始碼、依賴及版本、建置方式、一條可執行指令和一小段優化說明。執行時讀指定的 `inputs.npz`，輸出一個 `result.npz`，包含 `weight_0`、`bias_0`、`weight_1`、`bias_1` 和 `predictions`。前四個是訓練 100 輪的最終參數，`predictions` 是按 `x_val` 原順序排列的整數類別（形狀 `(360,)`）。保留可單獨執行小測資的方式，方便驗收。
+對這個 repo 開 pull request，新增一個資料夾 `submissions/<你的名字>/`。不用 GitHub 的人，把同樣結構的資料夾壓成 zip 寄給主辦，由主辦代為放進來。提交即表示同意以本 repo 的 [MIT 授權](../LICENSE) 公開你的程式碼。
+
+```text
+submissions/<你的名字>/
+├── README.md   # 必填：語言、套件與版本、優化思路（揭榜時講得出來就好）
+├── build.sh    # 選填：在這個資料夾內從原始碼建置，例如 uv sync、make、cargo build --release
+├── check.sh    # 必填：bash check.sh <check.npz> <check_out.npz>
+└── run.sh      # 必填：bash run.sh <inputs.npz> <result.npz>
+```
+
+- **`run.sh`** 讀 `inputs.npz`，寫出 `result.npz`，包含 `weight_0`、`bias_0`、`weight_1`、`bias_1` 和 `predictions`。前四個是訓練 100 輪的最終參數，`predictions` 是按 `x_val` 原順序排列的整數類別，形狀 `(360,)`。
+- **`check.sh`** 讀 `check.npz`，寫出同名欄位的答案：四步案例的 `spikes`、`voltage`、`eligibility`、`gradient_sum`，以及小網路案例的 `small_energy`、`updated_weight_0`、`updated_bias_0`、`updated_weight_1`、`updated_bias_1`、`small_counts`。
+- **建置規則**：不收預先編譯好的二進位檔，一律由 `build.sh` 在評測機上從原始碼建置。依賴只能裝在自己的資料夾裡（例如局部 `.venv`、cargo 的 target），不能用 `sudo`，也不能寫系統目錄。`build.sh` 不可讀 `inputs.npz`，也不可把任何預計算存起來給之後的執行用。
+
+### 評測機與流程
+
+評測機是實驗室的 **Jetson Orin Nano**（aarch64、JetPack 6、Ubuntu 22.04），用獨立的非 root 帳號執行，評測前以 `nvpmodel` 與 `jetson_clocks` 鎖定時脈。預裝的工具：Python 與 `uv`、`gcc`／`g++`／`clang`／`cmake`、CUDA Toolkit（`nvcc`）、`rustc`／`cargo`；確切版本見發布前確認事項。需要其他系統套件的人，請在截止前兩天向主辦提出。
+
+評測程式依序執行：
+
+1. **建置**（不計時）：有 `build.sh` 就執行一次，上限 30 分鐘。
+2. **小測資**（不計時）：執行 `check.sh`，照上面的容差比對。沒通過就不進排行榜。
+3. **計時**：執行 `run.sh` 三次，每次上限 30 分鐘，取牆鐘時間的中位數。
+4. **驗收**：三次輸出都要有正確形狀與有限值。主辦用提交的權重以參考程式做自由推論，準確率須達門檻。
 
 從專案根目錄重跑 NumPy 參考版：
 
@@ -63,10 +86,11 @@ uv run --offline python contest.py prepare --output artifacts/contest
 uv run --offline python contest.py run artifacts/contest/inputs.npz artifacts/contest/reference_result.npz
 ```
 
-發給參賽者的是同一份 `inputs.npz` 和 `check.npz`。`reference_result.npz` 是主辦驗證與計時的參考輸出。
+`inputs.npz` 和 `check.npz` 都在 repo 裡。`reference_result.npz` 是主辦驗證用的參考輸出，不公開。
 
 ## 發布前由主辦確認
 
-- 提交截止、評測硬體、單次超時，以及是否另用保留資料評分。
-- 確認暫定的 90% 門檻與小測資容差能在評測機上重現。
-- 確認冷啟動量測介面與重複次數。正式計時量整個程序，使用完整的 100 輪工作量。
+- 提交截止日。
+- 評測機的 JetPack 小版本、CUDA、Python、編譯器版本：在 Orin 上執行 `cat /etc/nv_tegra_release`、`nvcc --version` 等確認後填入上方。
+- 在 Orin 上實跑一次參考版，確認耗時在 30 分鐘內，以及 90% 門檻與小測資容差能重現。
+- 是否另用保留資料評分。

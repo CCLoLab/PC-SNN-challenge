@@ -1,4 +1,9 @@
 .venv/
 __pycache__/
 *.py[cod]
-artifacts/
+# Run outputs stay local; only the two contest inputs are published.
+artifacts/*
+!artifacts/contest/
+artifacts/contest/*
+!artifacts/contest/inputs.npz
+!artifacts/contest/check.npz
