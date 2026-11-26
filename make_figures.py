@@ -230,25 +230,54 @@ def panel(ax, x0, x1, title):
     text(ax, (x0 + x1) / 2, 8.55, title, color=INK["gray"], size=15, ha="center")
 
 
-def layer(ax, x, pred, state, error, state_role):
+def synapse(ax, a, b, color, kind, rad=0.0, lw=1.5, ls="-", alpha=1.0):
+    """A connection ending in a dot (excitatory, +), a flat bar (inhibitory, -) or an
+    arrowhead (a weight matrix whose entries can have either sign)."""
+    ax.add_patch(FancyArrowPatch(a, b, arrowstyle="-|>" if kind == "signed" else "-", mutation_scale=13,
+                                 color=color, lw=lw, ls=ls, alpha=alpha, connectionstyle=f"arc3,rad={rad}",
+                                 shrinkA=0, shrinkB=0, zorder=3))
+    if kind == "exc":
+        ax.add_patch(Circle(b, 0.085, color=color, alpha=alpha, zorder=5))
+    elif kind == "inh":
+        # The bar sits across the arc's final direction: from its control point to b.
+        cx, cy = on_arc(a, b, rad, 0.5)
+        cx, cy = 2 * cx - (a[0] + b[0]) / 2, 2 * cy - (a[1] + b[1]) / 2
+        dx, dy = b[0] - cx, b[1] - cy
+        norm = (dx * dx + dy * dy) ** 0.5
+        px, py = -dy / norm * 0.16, dx / norm * 0.16
+        ax.plot([b[0] - px, b[0] + px], [b[1] - py, b[1] + py], color=color, lw=lw * 1.6, alpha=alpha,
+                solid_capstyle="butt", zorder=5)
+
+
+def layer(ax, x, pred, state, error, state_role, self_feedback=False):
     """One column: prediction (top), state (bottom), their error (left, between them)."""
     neuron(ax, x, 6.7, INK["pred"]); text(ax, x, 7.35, pred, ha="center")
     text(ax, x + 0.6, 6.55, "prediction", color=INK["gray"], size=12.5, va="center")
     neuron(ax, x, 2.6, INK["state"]); text(ax, x, 1.75, state, ha="center"); role(ax, x, 1.55, state_role)
     ex = x - 1.7
     error_unit(ax, ex, 4.65); text(ax, ex - 0.45, 4.5, error, ha="right"); role(ax, ex, 4.15, "error")
-    # error = state - prediction
-    curve(ax, (x - 0.4, 6.3), (ex + 0.2, 4.95), INK["ink"], rad=0.15, lw=1.3, alpha=0.75)
-    curve(ax, (x - 0.4, 3.0), (ex + 0.2, 4.35), INK["ink"], rad=-0.15, lw=1.3, alpha=0.75)
-    text(ax, x - 0.65, 5.3, r"$-$", size=17)
-    text(ax, x - 1.15, 3.05, r"$+$", size=17)
+    # error = state - prediction: the state excites it, the prediction inhibits it
+    synapse(ax, (x - 0.4, 6.3), (ex + 0.22, 4.93), INK["ink"], "inh", rad=0.15, alpha=0.8)
+    synapse(ax, (x - 0.45, 3.0), (ex + 0.24, 4.38), INK["ink"], "exc", rad=-0.25, alpha=0.8)
+    if self_feedback:
+        # ... and the error pulls the state back towards the prediction (the -0.25 term in f)
+        synapse(ax, (ex + 0.3, 4.47), (x - 0.22, 3.08), INK["feedback"], "inh", rad=-0.25, ls=(0, (5, 3)))
+        text(ax, x - 0.55, 4.0, "0.25", color=INK["feedback"], size=14)
+
+
+def legend_row(ax, y):
+    """Key for the synapse ends, centred under the figure."""
+    for x, kind, label in [(3.7, "exc", r"excitatory ($+$)"), (7.6, "inh", r"inhibitory ($-$)"),
+                           (11.4, "signed", "weight matrix (either sign)")]:
+        synapse(ax, (x - 0.9, y), (x - 0.1, y), INK["ink"], kind)
+        text(ax, x + 0.1, y, label, color=INK["gray"], size=13, va="center")
 
 
 def fig_architecture():
     c = INK
     with plt.rc_context(LIGHT):
-        fig, ax = plt.subplots(figsize=(12, 7.2))
-        ax.set(xlim=(0, 16), ylim=(-1.2, 9.2), aspect="equal")
+        fig, ax = plt.subplots(figsize=(12, 7.8))
+        ax.set(xlim=(0, 16), ylim=(-2.2, 9.2), aspect="equal")
         ax.axis("off")
 
         # One column per layer; hidden and output have the same three parts.
@@ -257,35 +286,42 @@ def fig_architecture():
         panel(ax, 11.3, 15.9, "layer 2: output")
         neuron(ax, 1.95, 2.6, c["state"]); text(ax, 1.95, 1.75, r"$a_t$", ha="center")
         role(ax, 1.95, 1.55, "state = image\n(clamped)")
-        layer(ax, 8.4, r"$\hat h_t$", r"$h_t$", r"$e^h_t$", "state, its charge is\n" + r"$a_t W_0 + b_0 + f_t$")
+        layer(ax, 8.4, r"$\hat h_t$", r"$h_t$", r"$e^h_t$", "state, its charge is\n" + r"$a_t W_0 + b_0 + f_t$",
+              self_feedback=True)
         layer(ax, 14.4, r"$\hat y_t$", r"$y_t$", r"$e^y_t$", "state = teacher\n(clamped)")
 
-        # Forward charge from the state below. The hidden state gets the same charge as the
-        # hidden prediction, plus feedback. The output state is the teacher, so it gets none.
-        curve(ax, (2.45, 2.85), (7.85, 6.55), c["ink"], rad=-0.12)
-        curve(ax, (2.5, 2.6), (7.8, 2.6), c["ink"])
+        # Forward charge from the state below. Both hidden populations read the input through
+        # the same W0; the hidden state also gets feedback. The output state is the teacher.
+        w0_top, w0_low, w1 = ((2.45, 2.85), (7.85, 6.55), -0.12), ((2.5, 2.45), (7.8, 2.45), 0.0), \
+            ((8.9, 2.9), (13.85, 6.55), -0.1)
+        for start, end, rad in (w0_top, w0_low, w1):
+            synapse(ax, start, end, c["ink"], "signed", rad=rad, lw=2.0)
         text(ax, 3.9, 5.0, r"$W_0$", color=c["gray"], size=17)
-        text(ax, 4.2, 2.05, r"$W_0$", color=c["gray"], size=17, ha="center")
-        curve(ax, (8.9, 2.9), (13.85, 6.55), c["ink"], rad=-0.1)
+        text(ax, 4.2, 1.9, r"$W_0$ (shared)", color=c["gray"], size=17, ha="center")
         text(ax, 10.55, 5.25, r"$W_1$", color=c["gray"], size=17)
 
-        # Feedback from the error one layer up, applied on the next step.
-        curve(ax, (12.4, 4.32), (8.95, 2.6), c["feedback"], rad=0.12, lw=2.0, ls=(0, (5, 3)))
-        text(ax, 10.6, 2.3, r"$f_{t+1}$", color=c["feedback"], size=18, ha="center")
+        # Feedback from the output error, applied on the next step.
+        synapse(ax, (12.4, 4.32), (8.95, 2.6), c["feedback"], "signed", rad=0.12, lw=2.0, ls=(0, (5, 3)))
+        text(ax, 10.75, 2.35, r"$W_1^{\top}$", color=c["feedback"], size=17, ha="center")
         text(ax, 8.2, -0.15, r"$f_{t+1}=\mathrm{clip}\,(\,8\,(e^y_t\odot g^y_t)\,W_1^{\top}-0.25\,e^h_t\,)$",
              color=c["feedback"], size=16, ha="center")
-        text(ax, 8.2, -0.6, "feedback charge: computed now, added to the hidden state's charge at step t+1",
-             color=c["feedback"], size=12.5, ha="center")
+        text(ax, 8.2, -0.6, "feedback charge (both purple paths): computed now, added to the hidden state's "
+             "charge at step t+1", color=c["feedback"], size=12.5, ha="center")
 
         # Where learning happens: each error unit updates the weights that predict its layer.
-        for error_at, start, end, rad, name in [((6.7, 4.65), (2.45, 2.85), (7.85, 6.55), -0.12, r"$\Delta W_0$"),
-                                                ((12.7, 4.65), (8.9, 2.9), (13.85, 6.55), -0.1, r"$\Delta W_1$")]:
-            x, y = on_arc(start, end, rad, 0.78)
-            curve(ax, (error_at[0] - 0.05, error_at[1] + 0.36), (x, y), c["learn"], lw=1.8,
-                  ls=(0, (3, 2)))
-            text(ax, x - 0.15, y + 0.12, name, color=c["learn"], size=17, ha="right")
+        # W0 is one matrix used by both hidden populations, so its update changes both paths.
+        for error_at, targets, name in [((6.7, 4.65), [(w0_top, 0.78), (w0_low, 0.62)], r"$\Delta W_0$"),
+                                        ((12.7, 4.65), [(w1, 0.78)], r"$\Delta W_1$")]:
+            for (start, end, rad), s in targets:
+                x, y = on_arc(start, end, rad, s)
+                below = y < error_at[1]
+                tail = (error_at[0] - 0.28, error_at[1] - 0.22) if below else (error_at[0] - 0.12, error_at[1] + 0.36)
+                curve(ax, tail, (x, y), c["learn"], lw=1.8, ls=(0, (3, 2)))
+                if not below:
+                    text(ax, x - 0.15, y + 0.12, name, color=c["learn"], size=17, ha="right")
 
-        ax.text(8.2, -1.1, "Each layer is one column: a prediction, a state and their error.\n"
+        legend_row(ax, -1.15)
+        ax.text(8.2, -1.6, "Each layer is one column: a prediction, a state and their error.\n"
                 "A deeper network inserts more columns like layer 1.",
                 color=c["ink"], fontsize=16, ha="center", va="top", linespacing=1.3)
         fig.savefig(OUT / "architecture.png", dpi=150, bbox_inches="tight", pad_inches=0.25)

@@ -431,11 +431,12 @@ trace。最下面是誤差：綠色代表「放得不夠」，該加強；紅色
 2 節的
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>μ</mi><annotation encoding="application/x-tex">\mu</annotation></semantics></math>。</li>
 <li><strong>誤差</strong>（紅圓，在左）：低通（狀態 −
-預測），<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>+</mi><annotation encoding="application/x-tex">+</annotation></semantics></math>
-和
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>−</mi><annotation encoding="application/x-tex">-</annotation></semantics></math>
-標出誰加誰減。</li>
+預測）。狀態用<strong>興奮性</strong>連線（尾端圓點）接到誤差，預測用<strong>抑制性</strong>連線（尾端釘頭）接到誤差，兩者互相拮抗。</li>
 </ul>
+<p>圖裡的連線分三種：尾端圓點是興奮性（公式裡的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>+</mi><annotation encoding="application/x-tex">+</annotation></semantics></math>），尾端釘頭是抑制性（公式裡的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>−</mi><annotation encoding="application/x-tex">-</annotation></semantics></math>），普通箭頭是權重矩陣，裡面的值可正可負。注意圓點和釘頭描述的是<strong>公式裡那一項的正負號</strong>，不是神經元的細胞類型：權重矩陣同時有正有負，所以這個模型並不遵守
+Dale’s law（一顆神經元的所有輸出突觸都同號）。</p>
 <p>每個三角形代表一整群 IF 神經元。三層各自的情況是：</p>
 <table>
 <colgroup>
@@ -493,9 +494,17 @@ style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/M
 層一模一樣的藍、綠、紅</strong>。</p>
 <ul>
 <li><p><strong>學習</strong>（金色虛線箭頭，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="normal">Δ</mi><mi>W</mi></mrow><annotation encoding="application/x-tex">\Delta W</annotation></semantics></math>）：箭頭從誤差指向它負責更新的權重。每個權重只用「它預測的那一層」的誤差學：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="normal">Δ</mi><msub><mi>W</mi><mn>0</mn></msub><mo>∝</mo><msubsup><mi>e</mi><mi>t</mi><mi>h</mi></msubsup><mspace width="0.167em"></mspace><msubsup><mi>λ</mi><mi>t</mi><mn>0</mn></msubsup></mrow><annotation encoding="application/x-tex">\Delta W_0 \propto e^h_t\,\lambda^0_t</annotation></semantics></math>，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="normal">Δ</mi><msub><mi>W</mi><mn>1</mn></msub><mo>∝</mo><msubsup><mi>e</mi><mi>t</mi><mi>y</mi></msubsup><mspace width="0.167em"></mspace><msubsup><mi>λ</mi><mi>t</mi><mn>1</mn></msubsup></mrow><annotation encoding="application/x-tex">\Delta W_1 \propto e^y_t\,\lambda^1_t</annotation></semantics></math>。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>λ</mi><annotation encoding="application/x-tex">\lambda</annotation></semantics></math>
-是第 7 節的 eligibility。</p></li>
+是第 7 節的
+eligibility。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>W</mi><mn>0</mn></msub><annotation encoding="application/x-tex">W_0</annotation></semantics></math>
+是隱藏預測和隱藏狀態<strong>共用的同一組權重</strong>，所以
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="normal">Δ</mi><msub><mi>W</mi><mn>0</mn></msub></mrow><annotation encoding="application/x-tex">\Delta W_0</annotation></semantics></math>
+有兩支箭頭：更新一次，兩條連線一起改變。（eligibility
+是用預測那組神經元的電位算的，因為誤差裡被權重直接影響的是預測那一項。）</p></li>
 <li><p><strong>回饋</strong>
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>f</mi><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub><annotation encoding="application/x-tex">f_{t+1}</annotation></semantics></math>（紫色虛線）：從下一層（靠近輸出的那層）的誤差送回來。這一步算好，<strong>下一步</strong>才加進隱藏狀態的電荷：</p>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>f</mi><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub><annotation encoding="application/x-tex">f_{t+1}</annotation></semantics></math>（紫色虛線）：有兩個來源，一個是下一層（靠近輸出的那層）的誤差經
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msubsup><mi>W</mi><mn>1</mn><mi>⊤</mi></msubsup><annotation encoding="application/x-tex">W_1^\top</annotation></semantics></math>
+送回來，另一個是同一層的隱藏誤差，以抑制性連線把狀態往預測拉回（係數
+0.25）。這一步算好，<strong>下一步</strong>才加進隱藏狀態的電荷：</p>
 <p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>f</mi><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>=</mo><msub><mrow><mi>clip</mi><mo>&#8289;</mo></mrow><mrow><mo stretchy="false" form="prefix">[</mo><mi>−</mi><mn>0.5</mn><mo>,</mo><mspace width="0.167em"></mspace><mn>0.5</mn><mo stretchy="false" form="postfix">]</mo></mrow></msub><mspace width="-0.167em"></mspace><mrow><mo stretchy="true" form="prefix">(</mo><mn>8</mn><mspace width="0.167em"></mspace><mo stretchy="false" form="prefix">(</mo><msubsup><mi>e</mi><mi>t</mi><mi>y</mi></msubsup><mo>⊙</mo><msubsup><mi>g</mi><mi>t</mi><mi>y</mi></msubsup><mo stretchy="false" form="postfix">)</mo><mspace width="0.167em"></mspace><msubsup><mi>W</mi><mn>1</mn><mi>⊤</mi></msubsup><mo>−</mo><mn>0.25</mn><mspace width="0.167em"></mspace><msubsup><mi>e</mi><mi>t</mi><mi>h</mi></msubsup><mo stretchy="true" form="postfix">)</mo></mrow><mo>,</mo><mspace width="2.0em"></mspace><msub><mi>h</mi><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub><mspace width="0.222em"></mspace><mtext mathvariant="normal">的電荷</mtext><mo>=</mo><msub><mi>a</mi><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub><msub><mi>W</mi><mn>0</mn></msub><mo>+</mo><msub><mi>b</mi><mn>0</mn></msub><mo>+</mo><msub><mi>f</mi><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub></mrow><annotation encoding="application/x-tex">
 f_{t+1} = \operatorname{clip}_{[-0.5,\,0.5]}\!\left(8\,(e^y_t \odot g^y_t)\,W_1^\top - 0.25\,e^h_t\right),
 \qquad

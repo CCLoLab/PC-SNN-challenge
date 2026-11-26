@@ -173,7 +173,9 @@ Now put PC and spikes together. One training batch is 64 images, and each runs f
 
 - **State** (green triangle, bottom): what the layer is actually doing.
 - **Prediction** (blue triangle, top): the charge sent from the layer below (closer to the input) through the weights, i.e. how the layer below thinks this layer should fire. This is $\mu$ from section 2.
-- **Error** (red circle, left): low-pass(state − prediction); $+$ and $-$ show which side is added and which subtracted.
+- **Error** (red circle, left): low-pass(state − prediction). The state reaches the error through an **excitatory** connection (ending in a dot) and the prediction through an **inhibitory** one (ending in a flat bar), so the two oppose each other.
+
+The diagram uses three kinds of connection: a dot is excitatory (a $+$ in the formula), a flat bar is inhibitory (a $-$), and a plain arrowhead is a weight matrix whose entries can have either sign. The dots and bars describe **the sign of a term in the equations**, not cell types: the weight matrices contain both signs, so this model does not obey Dale's law (all outgoing synapses of a neuron sharing one sign).
 
 Each triangle stands for a whole population of IF neurons. Layer by layer:
 
@@ -185,8 +187,8 @@ Each triangle stands for a whole population of IF neurons. Layer by layer:
 
 Two things to notice. First, what travels up is always the **state**: the output layer reads $h_t$, not $\hat h_t$. Second, the output layer's prediction $\hat y_t$ is the network's ordinary output; during training its state is clamped to the teacher, so its error is "teacher − output". Adding another hidden layer means **inserting one more column exactly like layer 1**: blue, green and red.
 
-- **Learning** (gold dashed arrows, $\Delta W$): each arrow points from an error to the weights it updates. Each weight learns only from the error of the layer it predicts: $\Delta W_0 \propto e^h_t\,\lambda^0_t$ and $\Delta W_1 \propto e^y_t\,\lambda^1_t$. $\lambda$ is the eligibility from section 7.
-- **Feedback** $f_{t+1}$ (purple dashed arrow) comes from the error of the next layer (closer to the output). It is computed now and added to the hidden state's charge **on the next step**:
+- **Learning** (gold dashed arrows, $\Delta W$): each arrow points from an error to the weights it updates. Each weight learns only from the error of the layer it predicts: $\Delta W_0 \propto e^h_t\,\lambda^0_t$ and $\Delta W_1 \propto e^y_t\,\lambda^1_t$. $\lambda$ is the eligibility from section 7. $W_0$ is **one matrix shared** by the hidden prediction and the hidden state, so $\Delta W_0$ has two arrows: one update changes both connections. (The eligibility uses the prediction neurons' voltage, because the prediction is the term of the error that the weights affect directly.)
+- **Feedback** $f_{t+1}$ (purple dashed arrows) has two sources: the error of the next layer (closer to the output), sent back through $W_1^\top$, and the layer's own hidden error, which pulls the state back towards the prediction through an inhibitory connection (factor 0.25). It is computed now and added to the hidden state's charge **on the next step**:
 
   $$
   f_{t+1} = \operatorname{clip}_{[-0.5,\,0.5]}\!\left(8\,(e^y_t \odot g^y_t)\,W_1^\top - 0.25\,e^h_t\right),

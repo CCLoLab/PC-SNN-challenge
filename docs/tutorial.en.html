@@ -511,12 +511,20 @@ the layer below thinks this layer should fire. This is
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>μ</mi><annotation encoding="application/x-tex">\mu</annotation></semantics></math>
 from section 2.</li>
 <li><strong>Error</strong> (red circle, left): low-pass(state −
-prediction);
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>+</mi><annotation encoding="application/x-tex">+</annotation></semantics></math>
-and
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>−</mi><annotation encoding="application/x-tex">-</annotation></semantics></math>
-show which side is added and which subtracted.</li>
+prediction). The state reaches the error through an
+<strong>excitatory</strong> connection (ending in a dot) and the
+prediction through an <strong>inhibitory</strong> one (ending in a flat
+bar), so the two oppose each other.</li>
 </ul>
+<p>The diagram uses three kinds of connection: a dot is excitatory (a
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>+</mi><annotation encoding="application/x-tex">+</annotation></semantics></math>
+in the formula), a flat bar is inhibitory (a
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>−</mi><annotation encoding="application/x-tex">-</annotation></semantics></math>),
+and a plain arrowhead is a weight matrix whose entries can have either
+sign. The dots and bars describe <strong>the sign of a term in the
+equations</strong>, not cell types: the weight matrices contain both
+signs, so this model does not obey Dale’s law (all outgoing synapses of
+a neuron sharing one sign).</p>
 <p>Each triangle stands for a whole population of IF neurons. Layer by
 layer:</p>
 <table>
@@ -590,12 +598,23 @@ learns only from the error of the layer it predicts:
 and
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="normal">Δ</mi><msub><mi>W</mi><mn>1</mn></msub><mo>∝</mo><msubsup><mi>e</mi><mi>t</mi><mi>y</mi></msubsup><mspace width="0.167em"></mspace><msubsup><mi>λ</mi><mi>t</mi><mn>1</mn></msubsup></mrow><annotation encoding="application/x-tex">\Delta W_1 \propto e^y_t\,\lambda^1_t</annotation></semantics></math>.
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>λ</mi><annotation encoding="application/x-tex">\lambda</annotation></semantics></math>
-is the eligibility from section 7.</p></li>
+is the eligibility from section 7.
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>W</mi><mn>0</mn></msub><annotation encoding="application/x-tex">W_0</annotation></semantics></math>
+is <strong>one matrix shared</strong> by the hidden prediction and the
+hidden state, so
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="normal">Δ</mi><msub><mi>W</mi><mn>0</mn></msub></mrow><annotation encoding="application/x-tex">\Delta W_0</annotation></semantics></math>
+has two arrows: one update changes both connections. (The eligibility
+uses the prediction neurons’ voltage, because the prediction is the term
+of the error that the weights affect directly.)</p></li>
 <li><p><strong>Feedback</strong>
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>f</mi><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub><annotation encoding="application/x-tex">f_{t+1}</annotation></semantics></math>
-(purple dashed arrow) comes from the error of the next layer (closer to
-the output). It is computed now and added to the hidden state’s charge
-<strong>on the next step</strong>:</p>
+(purple dashed arrows) has two sources: the error of the next layer
+(closer to the output), sent back through
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msubsup><mi>W</mi><mn>1</mn><mi>⊤</mi></msubsup><annotation encoding="application/x-tex">W_1^\top</annotation></semantics></math>,
+and the layer’s own hidden error, which pulls the state back towards the
+prediction through an inhibitory connection (factor 0.25). It is
+computed now and added to the hidden state’s charge <strong>on the next
+step</strong>:</p>
 <p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>f</mi><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>=</mo><msub><mrow><mi>clip</mi><mo>&#8289;</mo></mrow><mrow><mo stretchy="false" form="prefix">[</mo><mi>−</mi><mn>0.5</mn><mo>,</mo><mspace width="0.167em"></mspace><mn>0.5</mn><mo stretchy="false" form="postfix">]</mo></mrow></msub><mspace width="-0.167em"></mspace><mrow><mo stretchy="true" form="prefix">(</mo><mn>8</mn><mspace width="0.167em"></mspace><mo stretchy="false" form="prefix">(</mo><msubsup><mi>e</mi><mi>t</mi><mi>y</mi></msubsup><mo>⊙</mo><msubsup><mi>g</mi><mi>t</mi><mi>y</mi></msubsup><mo stretchy="false" form="postfix">)</mo><mspace width="0.167em"></mspace><msubsup><mi>W</mi><mn>1</mn><mi>⊤</mi></msubsup><mo>−</mo><mn>0.25</mn><mspace width="0.167em"></mspace><msubsup><mi>e</mi><mi>t</mi><mi>h</mi></msubsup><mo stretchy="true" form="postfix">)</mo></mrow><mo>,</mo><mspace width="2.0em"></mspace><mrow><mtext mathvariant="normal">charge of </mtext><mspace width="0.333em"></mspace></mrow><msub><mi>h</mi><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>=</mo><msub><mi>a</mi><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub><msub><mi>W</mi><mn>0</mn></msub><mo>+</mo><msub><mi>b</mi><mn>0</mn></msub><mo>+</mo><msub><mi>f</mi><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub></mrow><annotation encoding="application/x-tex">
 f_{t+1} = \operatorname{clip}_{[-0.5,\,0.5]}\!\left(8\,(e^y_t \odot g^y_t)\,W_1^\top - 0.25\,e^h_t\right),
 \qquad
