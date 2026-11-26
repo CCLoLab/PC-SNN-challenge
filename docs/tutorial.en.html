@@ -775,7 +775,15 @@ also uses
 so we can ask directly: <strong>what if the feedback path does not know
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>W</mi><mn>1</mn></msub><annotation encoding="application/x-tex">W_1</annotation></semantics></math>?</strong></p>
 <p><code>causal_pc.py</code> has three feedback modes
-(<code>--feedback-mode</code>):</p>
+(<code>--feedback-mode</code>). They replace only the
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msubsup><mi>W</mi><mn>1</mn><mi>⊤</mi></msubsup><annotation encoding="application/x-tex">W_1^\top</annotation></semantics></math>
+inside the feedback formula
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>f</mi><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub><annotation encoding="application/x-tex">f_{t+1}</annotation></semantics></math>,
+the purple dashed path in the architecture diagram; the forward weights
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>W</mi><mn>0</mn></msub><annotation encoding="application/x-tex">W_0</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>W</mi><mn>1</mn></msub><annotation encoding="application/x-tex">W_1</annotation></semantics></math>
+are the same in all three modes and keep learning as usual:</p>
 <table>
 <colgroup>
 <col style="width: 33%" />

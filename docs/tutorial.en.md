@@ -263,7 +263,7 @@ These are the input weights of the 16 hidden units that changed most, laid out a
 
 Section 0 said that the least brain-like part of backprop is sending errors back through the transpose of the forward weights. Our feedback also uses $W_1^\top$, so we can ask directly: **what if the feedback path does not know $W_1$?**
 
-`causal_pc.py` has three feedback modes (`--feedback-mode`):
+`causal_pc.py` has three feedback modes (`--feedback-mode`). They replace only the $W_1^\top$ inside the feedback formula $f_{t+1}$, the purple dashed path in the architecture diagram; the forward weights $W_0$ and $W_1$ are the same in all three modes and keep learning as usual:
 
 | Mode | Feedback matrix | Validation accuracy after 60 epochs |
 |:--|:--|--:|

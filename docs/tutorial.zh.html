@@ -626,7 +626,12 @@ surrogate 斜率。</li>
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>W</mi><mn>1</mn></msub><annotation encoding="application/x-tex">W_1</annotation></semantics></math>
 呢？</strong></p>
 <p><code>causal_pc.py</code>
-提供三種回饋模式（<code>--feedback-mode</code>）：</p>
+提供三種回饋模式（<code>--feedback-mode</code>）。它們換掉的只有回饋公式
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>f</mi><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub><annotation encoding="application/x-tex">f_{t+1}</annotation></semantics></math>
+裡的那個
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msubsup><mi>W</mi><mn>1</mn><mi>⊤</mi></msubsup><annotation encoding="application/x-tex">W_1^\top</annotation></semantics></math>，也就是架構圖紫色虛線那條路；前向的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>W</mi><mn>0</mn></msub><annotation encoding="application/x-tex">W_0</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>W</mi><mn>1</mn></msub><annotation encoding="application/x-tex">W_1</annotation></semantics></math>
+三種模式都一樣，也都照常學習：</p>
 <table>
 <thead>
 <tr>
