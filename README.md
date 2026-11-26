@@ -4,6 +4,8 @@
 
 **12/3 團輔速度賽請看[題目與提交規格](docs/contest.md)**。比賽使用因果 PC-SNN、共用轉置回饋，並以同一份資料、初始參數和批次順序驗收。下方是教學對照與研究紀錄。
 
+**第一次接觸這個架構？** 先讀圖解教學：[中文](docs/tutorial.zh.md) · [English](docs/tutorial.en.md)。從梯度、反向傳播一路講到脈衝、surrogate 斜率和 eligibility。圖由 `uv run --offline python make_figures.py` 產生（約三分鐘）。
+
 ## 開發環境
 
 使用 uv 管理依賴與虛擬環境，專案 Python 版本需求為 3.13 以上。

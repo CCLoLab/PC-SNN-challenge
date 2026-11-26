@@ -3,7 +3,7 @@
 給你一個會用脈衝辨識手寫數字的網路。你的任務是**從指定的初始權重開始，用同一套學習規則訓練 100 輪，並讓整段程式跑得更快**。正確性及格才進速度榜，準確率超過門檻不加分。
 
 - 揭榜：2026 年 12 月 3 日（四）18:00，生二 B1 交誼廳。
-- 普通 MLP 和連續 PC 是教學對照。競賽的參考程式是 [causal_pc.py](../causal_pc.py)，[數學筆記](causal_pc_math.md) 詳列 IF、誤差、eligibility 和回饋更新。
+- 普通 MLP 和連續 PC 是教學對照。競賽的參考程式是 [causal_pc.py](../causal_pc.py)，[數學筆記](causal_pc_math.md) 詳列 IF、誤差、eligibility 和回饋更新。第一次接觸的話，先讀[圖解教學](tutorial.zh.md)（[English](tutorial.en.md)）。
 
 ## 拿到什麼
 
