@@ -293,6 +293,52 @@ def fig_architecture():
         print("wrote architecture.png")
 
 
+GHOST = dict(fill=False, ec="#a0aec0", lw=1.3, ls=(0, (3, 2)), zorder=4)
+
+
+def ghost_neuron(ax, x, y, size=0.45):
+    pts = [(x - size * 0.82, y - size * 0.62), (x + size * 0.82, y - size * 0.62), (x, y + size * 0.95)]
+    ax.add_patch(Polygon(pts, closed=True, joinstyle="round", **GHOST))
+
+
+def fig_inference():
+    """Same layout as the training diagram; parts that are switched off are dashed grey."""
+    c, off = INK, "#a0aec0"
+    with plt.rc_context(LIGHT):
+        fig, ax = plt.subplots(figsize=(12, 7.2))
+        ax.set(xlim=(0, 16), ylim=(-1.2, 9.2), aspect="equal")
+        ax.axis("off")
+        panel(ax, 0.5, 3.4, "layer 0: input")
+        panel(ax, 5.3, 9.9, "layer 1: hidden")
+        panel(ax, 11.3, 15.9, "layer 2: output")
+
+        neuron(ax, 1.95, 2.6, c["state"]); text(ax, 1.95, 1.75, r"$a_t$", ha="center")
+        role(ax, 1.95, 1.55, "state = image\n(clamped)")
+        for x, pred, state, error, note in [(8.4, r"$\hat h_t$", r"$h_t$", r"$e^h_t$", "no feedback,\nso it equals " + r"$\hat h_t$"),
+                                            (14.4, r"$\hat y_t$", r"$y_t$", r"$e^y_t$", "no teacher")]:
+            neuron(ax, x, 6.7, c["pred"]); text(ax, x, 7.35, pred, ha="center")
+            ghost_neuron(ax, x, 2.6); text(ax, x, 1.75, state, color=off, ha="center")
+            text(ax, x, 1.55, note, color=off, size=12.5, ha="center", va="top")
+            ax.add_patch(Circle((x - 1.7, 4.65), 0.34, **GHOST))
+            text(ax, x - 2.15, 4.5, error, color=off, ha="right")
+            role(ax, x - 1.7, 4.15, "no error")
+
+        # The only signals left: one feed-forward IF chain.
+        curve(ax, (2.45, 2.85), (7.85, 6.55), c["ink"], rad=-0.12)
+        text(ax, 3.9, 5.0, r"$W_0$", color=c["gray"], size=17)
+        curve(ax, (8.9, 6.6), (13.85, 6.6), c["ink"])
+        text(ax, 11.4, 6.85, r"$W_1$", color=c["gray"], size=17, ha="center")
+        text(ax, 14.4, 5.95, "count each output's spikes\n" + r"over $t=0,\dots,31$;" + "\n"
+             + r"class $=\arg\max$ count", color=c["ink"], size=13, ha="center", va="top")
+
+        ax.text(8.2, -0.15, "Inference: no teacher, no feedback, no learning.\n"
+                "The hidden state equals the prediction, so one feed-forward IF chain is all that runs.",
+                color=c["ink"], fontsize=16, ha="center", va="top", linespacing=1.3)
+        fig.savefig(OUT / "inference.png", dpi=150, bbox_inches="tight", pad_inches=0.25)
+        plt.close(fig)
+        print("wrote inference.png")
+
+
 # --- 7. Record one batch in detail --------------------------------------------------------
 
 def record_batch(model, x, target, synapse):
@@ -478,6 +524,7 @@ def main():
     sims = fig_pc(data)
     print("PC vs BP cosine at 30 steps:", sims[7].round(3))
     fig_architecture()
+    fig_inference()
 
     x, target = data.x_train[:8], one_hot(data.y_train[:8])
     label = int(data.y_train[0])

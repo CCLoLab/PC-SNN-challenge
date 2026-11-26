@@ -207,7 +207,11 @@ id="toc-脈衝不可微surrogate-斜率">4. 脈衝不可微：surrogate 斜率</
 id="toc-把時間放進來低通-trace-與教師脈衝">5. 把時間放進來：低通 trace
 與教師脈衝</a></li>
 <li><a href="#因果-pc-snn-的架構" id="toc-因果-pc-snn-的架構">6. 因果
-PC-SNN 的架構</a></li>
+PC-SNN 的架構</a>
+<ul>
+<li><a href="#推論時只剩一條前饋鏈"
+id="toc-推論時只剩一條前饋鏈">推論時只剩一條前饋鏈</a></li>
+</ul></li>
 <li><a href="#eligibility一條突觸怎麼知道自己有沒有功勞"
 id="toc-eligibility一條突觸怎麼知道自己有沒有功勞">7.
 Eligibility：一條突觸怎麼知道自己有沒有功勞</a></li>
@@ -518,6 +522,19 @@ PC 那個「被下一層的誤差推著走」的狀態
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>e</mi><annotation encoding="application/x-tex">e</annotation></semantics></math>。差別只在：連續
 PC
 是固定時間、反覆鬆弛到平衡；這裡則是<strong>一步一步往前跑，回饋只影響未來，不回頭修改已經放出去的脈衝</strong>。這就是「因果」的意思。</p>
+<h3 id="推論時只剩一條前饋鏈">推論時只剩一條前饋鏈</h3>
+<figure>
+<img src="figures/inference.png" alt="推論時的架構" />
+<figcaption aria-hidden="true">推論時的架構</figcaption>
+</figure>
+<p>訓練完、要拿來認數字的時候，教師、回饋和學習全部關掉，被關掉的部分在圖裡畫成灰色虛線。沒有回饋，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>f</mi><mi>t</mi></msub><mo>=</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">f_t = 0</annotation></semantics></math>，隱藏狀態收到的電荷就跟預測一模一樣，兩組隱藏
+IF
+的放電也完全相同，所以只要跑其中一組。結果就是一條普通的前饋脈衝網路：64
+顆輸入 IF → 32 顆隱藏 IF → 10 顆輸出 IF。跑完 32
+步，放電最多的那顆輸出就是答案，平手時取編號小的。</p>
+<p>換句話說，誤差單元、回饋、第二組隱藏神經元這些 PC
+的額外零件，<strong>只有學習時才需要</strong>。訓練好的網路，只要硬體支援這種
+IF 神經元，就能直接當一般的前饋 SNN 來跑。</p>
 <figure>
 <img src="figures/rasters_untrained.png" alt="訓練前的一個樣本" />
 <figcaption aria-hidden="true">訓練前的一個樣本</figcaption>

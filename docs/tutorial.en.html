@@ -215,7 +215,12 @@ not differentiable: the surrogate slope</a></li>
 id="toc-adding-time-low-pass-traces-and-teacher-spikes">5. Adding time:
 low-pass traces and teacher spikes</a></li>
 <li><a href="#the-causal-pc-snn" id="toc-the-causal-pc-snn">6. The
-causal PC-SNN</a></li>
+causal PC-SNN</a>
+<ul>
+<li><a href="#at-inference-one-feed-forward-chain-is-left"
+id="toc-at-inference-one-feed-forward-chain-is-left">At inference, one
+feed-forward chain is left</a></li>
+</ul></li>
 <li><a href="#eligibility-how-a-synapse-knows-if-it-helped"
 id="toc-eligibility-how-a-synapse-knows-if-it-helped">7. Eligibility:
 how a synapse knows if it helped</a></li>
@@ -627,6 +632,25 @@ equilibrium, while this network <strong>runs forward one step at a time,
 and feedback only affects the future</strong>. It never goes back to
 change spikes that were already sent. That is what <em>causal</em> means
 here.</p>
+<h3 id="at-inference-one-feed-forward-chain-is-left">At inference, one
+feed-forward chain is left</h3>
+<figure>
+<img src="figures/inference.png" alt="Inference architecture" />
+<figcaption aria-hidden="true">Inference architecture</figcaption>
+</figure>
+<p>Once training is done and the network is used to read digits, the
+teacher, the feedback and learning are all switched off; the figure
+draws those parts as dashed grey. With no feedback,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>f</mi><mi>t</mi></msub><mo>=</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">f_t = 0</annotation></semantics></math>,
+so the hidden state receives exactly the same charge as the prediction,
+the two hidden IF populations fire identically, and only one of them
+needs to run. What is left is an ordinary feed-forward spiking network:
+64 input IF → 32 hidden IF → 10 output IF. After 32 steps, the output
+that fired most is the answer; ties go to the smaller index.</p>
+<p>In other words, the extra parts PC adds (error units, feedback, a
+second hidden population) are <strong>needed only for learning</strong>.
+A trained network can run as a plain feed-forward SNN on any hardware
+that supports this kind of IF neuron.</p>
 <figure>
 <img src="figures/rasters_untrained.png"
 alt="One sample before training" />

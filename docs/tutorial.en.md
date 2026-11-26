@@ -198,6 +198,14 @@ Two things to notice. First, what travels up is always the **state**: the output
 
 Map this back onto section 2: the hidden prediction plays the role of PC's $\mu$, and the hidden representation is the state $s$ that the next layer's error pushes around; their difference is the prediction error $e$. The difference is that continuous PC freezes time and relaxes to equilibrium, while this network **runs forward one step at a time, and feedback only affects the future**. It never goes back to change spikes that were already sent. That is what *causal* means here.
 
+### At inference, one feed-forward chain is left
+
+![Inference architecture](figures/inference.png)
+
+Once training is done and the network is used to read digits, the teacher, the feedback and learning are all switched off; the figure draws those parts as dashed grey. With no feedback, $f_t = 0$, so the hidden state receives exactly the same charge as the prediction, the two hidden IF populations fire identically, and only one of them needs to run. What is left is an ordinary feed-forward spiking network: 64 input IF → 32 hidden IF → 10 output IF. After 32 steps, the output that fired most is the answer; ties go to the smaller index.
+
+In other words, the extra parts PC adds (error units, feedback, a second hidden population) are **needed only for learning**. A trained network can run as a plain feed-forward SNN on any hardware that supports this kind of IF neuron.
+
 ![One sample before training](figures/rasters_untrained.png)
 
 This is one sample (a 3) **before training**. Red circles in the top right mark where the representation differs from the prediction, that is, where feedback has pushed the hidden layer away from what the input alone would give. Bottom left are the output spikes: the correct class 3 fires only a little, while classes 4 and 6 fire a lot. Bottom right shows the errors: class 3's error stays positive (fire more) and class 4's negative (fire less).
