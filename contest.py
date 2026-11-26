@@ -4,10 +4,8 @@ from pathlib import Path
 
 import numpy as np
 
-from causal_pc import CausalPC, SynapticEligibility
+from causal_pc import IF, CausalPC, Eligibility, surrogate_slope
 from data import load_data, one_hot
-from if_neuron import IFNeuron
-from surrogate_pc import threshold_slope
 
 EPOCHS = 100
 BATCH_SIZE = 64
@@ -26,13 +24,13 @@ def make_checks(path):
     error = np.array([[0., 0.], [0.2, -0.15], [-0.12, 0.1], [0.04, -0.08]])
     charge = np.array([[0.48, 0.22], [0.64, 0.45], [0.38, 0.51], [-0.20, 0.24]])
     model = make_model((3, 2, 2))
-    trace = SynapticEligibility(1, 2, 2, model.threshold, model.alpha)
-    neuron = IFNeuron((1, 2), model.threshold)
+    trace = Eligibility(1, 2, 2)
+    neuron = IF((1, 2))
     spike_history, voltage_history, eligibility_history = [], [], []
     for a, e, q in zip(pre, error, charge):
-        slope = threshold_slope(neuron.voltage + q - model.threshold)
-        spike_history.append(neuron.step_charge(q[None, :])[0].copy())
-        trace.accumulate(a[None, :], slope, e[None, :])
+        u, spikes = neuron.step(q[None, :])
+        trace.update(a[None, :], surrogate_slope(u), e[None, :])
+        spike_history.append(spikes[0].astype(bool))
         voltage_history.append(neuron.voltage[0].copy())
         eligibility_history.append(trace.trace[0].copy())
 
@@ -46,7 +44,7 @@ def make_checks(path):
     np.savez(path, pre=pre, error=error, charge=charge,
              spikes=spike_history, voltage=voltage_history, eligibility=eligibility_history,
              gradient_sum=trace.gradient, small_x=small_x, small_y=small_y,
-             small_energy=energy, small_counts=model.forward(small_x)[-1].sum(axis=0),
+             small_energy=energy, small_counts=model.spike_counts(small_x),
              **initial, **updated)
 
 

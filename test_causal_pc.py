@@ -1,6 +1,6 @@
 """Check CausalPC against an independent rewrite of docs/causal_pc_math.md.
 
-The rewrite below does not use CausalPC, SynapticEligibility or IFNeuron, so a
+The rewrite below does not use CausalPC, Eligibility or IF, so a
 mistake in one is unlikely to be repeated in the other. check.npz is generated
 by the reference code itself; these tests make sure it still says what the
 notes say.
@@ -12,8 +12,7 @@ from pathlib import Path
 
 import numpy as np
 
-from causal_pc import CausalPC, SynapticEligibility
-from surrogate_pc import threshold_slope
+from causal_pc import CausalPC, Eligibility, surrogate_slope
 
 ALPHA = 1 - math.exp(-0.5)
 STEPS = 32
@@ -66,15 +65,15 @@ def notes_gradients(W, b, x, target, gain=8.0):
 class CausalPCTests(unittest.TestCase):
     def test_slope_and_default_gain(self):
         u = np.array([-0.3, 0.5, 1.0, 1.7])
-        np.testing.assert_allclose(threshold_slope(u - 1.0), slope(u))
+        np.testing.assert_allclose(surrogate_slope(u), slope(u))
         self.assertEqual(CausalPC((3, 2, 2)).feedback_gain, 8.0)
 
     def test_worked_example_in_notes(self):
         # Section 3: the synapse fires at t=0 (u=0.5); others push u to 1 at t=1.
-        trace = SynapticEligibility(1, 1, 1, threshold=1.0, alpha=ALPHA)
-        trace.accumulate(np.array([[1.0]]), np.array([[slope(0.5)]]), np.zeros((1, 1)))
+        trace = Eligibility(1, 1, 1)
+        trace.update(np.array([[1.0]]), np.array([[slope(0.5)]]), np.zeros((1, 1)))
         self.assertAlmostEqual(trace.trace[0, 0, 0], ALPHA * 0.125)
-        trace.accumulate(np.array([[0.0]]), np.array([[slope(1.0)]]), np.zeros((1, 1)))
+        trace.update(np.array([[0.0]]), np.array([[slope(1.0)]]), np.zeros((1, 1)))
         self.assertAlmostEqual(trace.trace[0, 0, 0], (1 - ALPHA) * ALPHA * 0.125 + ALPHA * 0.4375)
         self.assertAlmostEqual(trace.trace[0, 0, 0], 0.2020, places=4)
 

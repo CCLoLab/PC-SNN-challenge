@@ -1,108 +1,182 @@
-"""One-pass PC experiment with hard spikes, delayed feedback and eligibility."""
+"""Causal predictive-coding SNN: the reference for the 12/3 speed contest.
+
+One hidden layer of integrate-and-fire (IF) neurons. Training runs every
+batch once through time; nothing looks back at earlier steps. The formulas,
+with the same names, are in docs/causal_pc_math.md.
+
+Per time step during training:
+  1. Input IF neurons turn pixels into spikes.
+  2. Hidden *prediction* neurons get the input charge. Hidden
+     *representation* neurons get the same charge plus last step's feedback.
+  3. Output neurons read the representation spikes.
+  4. Errors are low-passed differences: representation - prediction for the
+     hidden layer, teacher - output for the output layer.
+  5. Each synapse keeps an eligibility trace; weight gradient = -error x trace.
+  6. Output error is sent back through W1^T as next step's hidden feedback.
+After 32 steps the batch's summed gradient updates the weights once (SGD).
+"""
 import argparse
 
 import numpy as np
 
 from data import load_data, one_hot
-from if_neuron import IFNeuron
-from surrogate_pc import SurrogatePC, threshold_slope
 
-
-class SynapticEligibility:
-    """Track local prediction sensitivity to weights and bias, including reset."""
-
-    def __init__(self, batch, inputs, outputs, threshold, alpha):
-        self.threshold = threshold
-        self.alpha = alpha
-        # The final input is a constant 1 for the bias derivative.
-        self.voltage = np.zeros((batch, inputs + 1, outputs))
-        self.trace = np.zeros_like(self.voltage)
-        self.gradient = np.zeros((inputs + 1, outputs))
-
-    def accumulate(self, activity, slope, error):
-        self.voltage[:, :-1] += activity[:, :, None]
-        self.voltage[:, -1] += 1.0
-        spike_sensitivity = self.voltage * slope[:, None, :]
-        self.voltage -= self.threshold * spike_sensitivity
-        self.trace += self.alpha * (spike_sensitivity - self.trace)
-        self.gradient -= np.einsum("bj,bij->ij", error, self.trace)
-
-
+THRESHOLD = 1.0           # every IF neuron fires at voltage >= 1
+STEPS = 32                # time steps per sample
+ALPHA = 1 - np.exp(-0.5)  # error/eligibility low-pass, time constant 2 steps
+INPUT_GAIN = 0.5          # input neurons receive 0.5 * pixel per step
+TEACHER_EVERY = 4         # the correct class spikes at t = 3, 7, ..., 31
+FEEDBACK_LEAK = 0.25      # feedback also pulls the representation toward the prediction
+FEEDBACK_CLIP = 0.5       # feedback charge is limited to [-0.5, 0.5]
 FEEDBACK_MODES = ("tied", "frozen", "random")
 
 
-class CausalPC(SurrogatePC):
-    """One hidden layer. Feedback changes its next input charge during training."""
+def surrogate_slope(u):
+    """Stand-in for d(spike)/d(voltage) at the pre-reset voltage u."""
+    return 0.5 / (1.0 + np.abs(u - THRESHOLD) / 0.5) ** 2
 
+
+class IF:
+    """A population of non-leaky IF neurons with soft reset."""
+
+    def __init__(self, shape):
+        self.voltage = np.zeros(shape)
+
+    def step(self, charge):
+        """Add charge, fire where voltage >= threshold, subtract threshold.
+
+        Returns the pre-reset voltage (for the surrogate slope) and the spikes.
+        """
+        u = self.voltage + charge
+        spikes = (u >= THRESHOLD).astype(float)
+        self.voltage = u - THRESHOLD * spikes
+        return u, spikes
+
+
+class Eligibility:
+    """How each weight of one layer moves that layer's predicted-spike trace.
+
+    The bias counts as one more input that is always 1, so arrays have
+    n_in + 1 rows; the last row belongs to the bias.
+    """
+
+    def __init__(self, batch, n_in, n_out):
+        self.voltage = np.zeros((batch, n_in + 1, n_out))  # d(voltage)/d(weight), carried over steps
+        self.trace = np.zeros_like(self.voltage)            # d(predicted trace)/d(weight)
+        self.gradient = np.zeros((n_in + 1, n_out))         # running sum of -error * trace
+
+    def update(self, pre_spikes, slope, error):
+        pre = np.concatenate([pre_spikes, np.ones((len(pre_spikes), 1))], axis=1)
+        self.voltage += pre[:, :, None]              # this step's charge adds the input spike
+        spike = self.voltage * slope[:, None, :]     # chain rule through the surrogate
+        self.voltage -= THRESHOLD * spike            # a spike subtracts the threshold
+        self.trace += ALPHA * (spike - self.trace)   # same low-pass as the error
+        self.gradient -= np.einsum("nj,nij->ij", error, self.trace)
+
+
+class CausalPC:
     def __init__(self, sizes, seed=42, feedback_gain=8.0, feedback_mode="tied"):
         if len(sizes) != 3:
-            raise ValueError("CausalPC requires exactly one hidden layer")
+            raise ValueError("CausalPC has exactly one hidden layer: (inputs, hidden, outputs)")
         if feedback_mode not in FEEDBACK_MODES:
             raise ValueError(f"unknown feedback mode: {feedback_mode}")
-        super().__init__(sizes, seed)
+        # Xavier uniform weights, zero biases (same draws as mlp.MLP).
+        rng = np.random.default_rng(seed)
+        self.weights, self.biases = [], []
+        for fan_in, fan_out in zip(sizes[:-1], sizes[1:]):
+            bound = np.sqrt(6.0 / (fan_in + fan_out))
+            self.weights.append(rng.uniform(-bound, bound, (fan_in, fan_out)))
+            self.biases.append(np.zeros(fan_out))
         self.feedback_gain = feedback_gain
+
+        # "tied" sends feedback through the current W1^T. The other modes
+        # replace it with a fixed matrix to test weight transport.
         self.fixed_feedback = None
         if feedback_mode == "frozen":
             self.fixed_feedback = self.weights[1].T.copy()
         elif feedback_mode == "random":
-            # Match the initial norm of the incoming feedback for each hidden
-            # neuron while drawing its direction independently of W2.
+            # Random direction, same initial norm per hidden neuron as W1^T.
             rng = np.random.default_rng(np.random.SeedSequence([seed, 1]))
             matrix = rng.standard_normal(self.weights[1].T.shape)
-            initial_norms = np.linalg.norm(self.weights[1].T, axis=0)
-            self.fixed_feedback = matrix / np.linalg.norm(matrix, axis=0) * initial_norms
-        if self.fixed_feedback is not None:
-            self.fixed_feedback.setflags(write=False)
+            norms = np.linalg.norm(self.weights[1].T, axis=0)
+            self.fixed_feedback = matrix / np.linalg.norm(matrix, axis=0) * norms
 
     def feedback_weights(self):
-        if self.fixed_feedback is None:
-            return self.weights[1].T
-        return self.fixed_feedback
+        return self.weights[1].T if self.fixed_feedback is None else self.fixed_feedback
 
     def loss_and_gradients(self, x, target):
-        batch = len(x)
-        encoder = IFNeuron(x.shape, self.threshold)
-        hidden_shape = (batch, self.weights[0].shape[1])
-        prediction = IFNeuron(hidden_shape, self.threshold)
-        representation = IFNeuron(hidden_shape, self.threshold)
-        output = IFNeuron(target.shape, self.threshold)
-        hidden_error = np.zeros(hidden_shape)
-        output_error = np.zeros_like(target)
-        feedback = np.zeros(hidden_shape)
-        traces = [
-            SynapticEligibility(batch, *weight.shape, self.threshold, self.alpha)
-            for weight in self.weights
-        ]
-        feedback_weights = self.feedback_weights()
+        """Run one batch through time. Returns PC energy and weight/bias gradients."""
+        (w0, w1), (b0, b1) = self.weights, self.biases
+        n, hidden = len(x), w0.shape[1]
+        encoder = IF(x.shape)
+        prediction = IF((n, hidden))
+        representation = IF((n, hidden))
+        output = IF(target.shape)
+        hidden_error = np.zeros((n, hidden))
+        output_error = np.zeros(target.shape)
+        feedback = np.zeros((n, hidden))
+        eligibility = [Eligibility(n, *w0.shape), Eligibility(n, *w1.shape)]
+        back = self.feedback_weights()
         energy = 0.0
-        for t in range(self.steps):
-            inputs = encoder.step_charge(0.5 * x).astype(float)
-            hidden_charge = inputs @ self.weights[0] + self.biases[0]
-            hidden_slope = threshold_slope(prediction.voltage + hidden_charge - self.threshold)
-            predicted_spikes = prediction.step_charge(hidden_charge)
-            hidden_spikes = representation.step_charge(hidden_charge + feedback).astype(float)
-            output_charge = hidden_spikes @ self.weights[1] + self.biases[1]
-            output_slope = threshold_slope(output.voltage + output_charge - self.threshold)
-            output_spikes = output.step_charge(output_charge).astype(float)
-            teacher = target if t % 4 == 3 else 0.0
-            hidden_error += self.alpha * (hidden_spikes - predicted_spikes - hidden_error)
-            output_error += self.alpha * (teacher - output_spikes - output_error)
-            traces[0].accumulate(inputs, hidden_slope, hidden_error)
-            traces[1].accumulate(hidden_spikes, output_slope, output_error)
+
+        for t in range(STEPS):
+            _, inputs = encoder.step(INPUT_GAIN * x)
+            hidden_charge = inputs @ w0 + b0
+            u_prediction, predicted = prediction.step(hidden_charge)
+            _, hidden_spikes = representation.step(hidden_charge + feedback)
+            u_output, output_spikes = output.step(hidden_spikes @ w1 + b1)
+            teacher = target if t % TEACHER_EVERY == TEACHER_EVERY - 1 else 0.0
+
+            hidden_error += ALPHA * (hidden_spikes - predicted - hidden_error)
+            output_error += ALPHA * (teacher - output_spikes - output_error)
             energy += 0.5 * (np.sum(hidden_error ** 2) + np.sum(output_error ** 2))
 
-            # Present-time estimate for future hidden activity. The feedback
-            # influences only the next time bin, and is held fixed for learning.
-            message = (output_error * output_slope) @ feedback_weights
-            feedback = np.clip(self.feedback_gain * message - 0.25 * hidden_error, -0.5, 0.5)
+            output_slope = surrogate_slope(u_output)
+            eligibility[0].update(inputs, surrogate_slope(u_prediction), hidden_error)
+            eligibility[1].update(hidden_spikes, output_slope, output_error)
 
-        scale = batch * self.steps
-        gradients = [trace.gradient / scale for trace in traces]
-        return energy / scale, [g[:-1] for g in gradients], [g[-1] for g in gradients]
+            # Feedback for the next step only; learning treats it as given.
+            message = (output_error * output_slope) @ back
+            feedback = np.clip(self.feedback_gain * message - FEEDBACK_LEAK * hidden_error,
+                               -FEEDBACK_CLIP, FEEDBACK_CLIP)
+
+        scale = n * STEPS
+        dw = [e.gradient[:-1] / scale for e in eligibility]
+        db = [e.gradient[-1] / scale for e in eligibility]
+        return energy / scale, dw, db
+
+    def step(self, dw, db, lr):
+        for weight, bias, g_w, g_b in zip(self.weights, self.biases, dw, db):
+            weight -= lr * g_w
+            bias -= lr * g_b
+
+    def spike_counts(self, x):
+        """Free inference: no teacher, no feedback. Output spike counts over 32 steps."""
+        layers = [IF(x.shape)] + [IF((len(x), len(b))) for b in self.biases]
+        counts = np.zeros((len(x), len(self.biases[-1])))
+        for _ in range(STEPS):
+            _, spikes = layers[0].step(INPUT_GAIN * x)
+            for neurons, weight, bias in zip(layers[1:], self.weights, self.biases):
+                _, spikes = neurons.step(spikes @ weight + bias)
+            counts += spikes
+        return counts
+
+    def predict(self, x):
+        """Class with the most output spikes; ties (and silence) go to the smallest index."""
+        return self.spike_counts(x).argmax(axis=1)
+
+    def state_dict(self):
+        return {**{f"weight_{i}": w.copy() for i, w in enumerate(self.weights)},
+                **{f"bias_{i}": b.copy() for i, b in enumerate(self.biases)}}
+
+    def load_state_dict(self, state):
+        for i, (weight, bias) in enumerate(zip(self.weights, self.biases)):
+            weight[...] = state[f"weight_{i}"]
+            bias[...] = state[f"bias_{i}"]
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--epochs", type=int, default=30)
     parser.add_argument("--lr", type=float, default=1.0)
     parser.add_argument("--feedback-gain", type=float, default=8.0)
@@ -129,7 +203,7 @@ def main():
                     raise FloatingPointError("non-finite causal PC update")
                 model.step(dw, db, args.lr)
         if epoch % 5 == 0 or epoch == args.epochs:
-            counts = model.forward(data.x_val)[-1].sum(axis=0)
+            counts = model.spike_counts(data.x_val)
             accuracy = np.mean(counts.argmax(axis=1) == data.y_val)
             silence = np.mean(counts.sum(axis=1) == 0)
             movement = np.linalg.norm(model.weights[0] - initial_hidden)

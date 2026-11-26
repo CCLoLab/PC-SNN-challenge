@@ -606,20 +606,21 @@ f_{t+1}=\operatorname{clip}_{[-0.5,\,0.5]}
 <tbody>
 <tr>
 <td
-style="text-align: left;"><code>message = (output_error * output_slope) @ feedback_weights</code></td>
-<td style="text-align: left;">feedback_weights 可選用當前轉置或固定的
+style="text-align: left;"><code>message = (output_error * output_slope) @ back</code></td>
+<td style="text-align: left;"><code>back</code> 來自
+<code>feedback_weights()</code>，可選用當前轉置或固定的
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math></td>
 </tr>
 <tr>
 <td
-style="text-align: left;"><code>output_charge = hidden_spikes @ self.weights[1] + self.biases[1]</code></td>
+style="text-align: left;"><code>output.step(hidden_spikes @ w1 + b1)</code></td>
 <td style="text-align: left;">照舊用
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>W</mi><mn>2</mn></msub><annotation encoding="application/x-tex">W_2</annotation></semantics></math>
 產生前向預測</td>
 </tr>
 <tr>
 <td
-style="text-align: left;"><code>traces[0/1].accumulate(...)</code></td>
+style="text-align: left;"><code>eligibility[0/1].update(...)</code></td>
 <td style="text-align: left;">保留同樣的 eligibility 和局部偏導公式</td>
 </tr>
 <tr>
@@ -640,11 +641,14 @@ style="text-align: left;"><code>traces[0/1].accumulate(...)</code></td>
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
 做對照，並留意兩路回饋電荷的幅度及裁切比例。</p>
 <h2 id="verification">6. 目前驗證到哪裡</h2>
-<p>原本的開關對照中，seed 42 跑 30
+<p>本節數字是 2026-11-27 簡化 <code>causal_pc.py</code>
+後重跑的。規則沒變，但浮點運算的順序變了，脈衝網路的軌跡會因此分岔，所以和簡化前的數字略有出入。簡化前的版本保留在
+git 的第一個 commit。</p>
+<p>開關對照中，seed 42 跑 30
 epochs，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>γ</mi><mo>=</mo><mn>8</mn></mrow><annotation encoding="application/x-tex">\gamma=8</annotation></semantics></math>
 時為
 89.17%，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>γ</mi><mo>=</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">\gamma=0</annotation></semantics></math>
-時為 72.78%，後者第一層權重完全沒動。共用權重版跑到 60 epochs 為 92.22%
+時為 72.22%，後者第一層權重完全沒動。共用權重版跑到 60 epochs 為 92.22%
 驗證準確率。</p>
 <p>固定
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
@@ -663,20 +667,20 @@ epochs，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><sema
 <td style="text-align: left;">tied，每次用當前
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msubsup><mi>W</mi><mn>2</mn><mi>⊤</mi></msubsup><annotation encoding="application/x-tex">W_2^\top</annotation></semantics></math></td>
 <td style="text-align: right;">89.17%</td>
-<td style="text-align: right;">90.00%</td>
+<td style="text-align: right;">90.56%</td>
 </tr>
 <tr>
 <td style="text-align: left;">frozen，複製初始
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msubsup><mi>W</mi><mn>2</mn><mi>⊤</mi></msubsup><annotation encoding="application/x-tex">W_2^\top</annotation></semantics></math>
 後固定</td>
-<td style="text-align: right;">91.11%</td>
 <td style="text-align: right;">89.44%</td>
+<td style="text-align: right;">89.17%</td>
 </tr>
 <tr>
 <td
 style="text-align: left;">random，固定的隨機方向，逐隱藏單元對齊初始權重範數</td>
-<td style="text-align: right;">85.56%</td>
-<td style="text-align: right;">75.28%</td>
+<td style="text-align: right;">86.94%</td>
+<td style="text-align: right;">78.61%</td>
 </tr>
 </tbody>
 </table>
