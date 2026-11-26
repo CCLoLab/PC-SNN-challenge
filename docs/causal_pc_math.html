@@ -238,10 +238,12 @@
 </header>
 <nav id="TOC" role="doc-toc">
 <ul>
-<li><a href="#neurons" id="toc-neurons">1. 神經元與前向訊號</a></li>
-<li><a href="#objective" id="toc-objective">2.
+<li><a href="#神經元與前向訊號" id="toc-神經元與前向訊號">1.
+神經元與前向訊號</a></li>
+<li><a href="#預測誤差與目標函數" id="toc-預測誤差與目標函數">2.
 預測誤差與目標函數</a></li>
-<li><a href="#eligibility" id="toc-eligibility">3. Surrogate 斜率與
+<li><a href="#surrogate-斜率與-eligibility"
+id="toc-surrogate-斜率與-eligibility">3. Surrogate 斜率與
 eligibility</a>
 <ul>
 <li><a href="#先固定其他東西只動一條權重"
@@ -249,15 +251,16 @@ id="toc-先固定其他東西只動一條權重">先固定其他東西，只動�
 <li><a href="#用兩個時間步算一次"
 id="toc-用兩個時間步算一次">用兩個時間步算一次</a></li>
 </ul></li>
-<li><a href="#weight-update" id="toc-weight-update">4.
+<li><a href="#局部權重梯度與下降" id="toc-局部權重梯度與下降">4.
 局部權重梯度與下降</a></li>
-<li><a href="#weight-transport" id="toc-weight-transport">5.
-隱藏膜電位回饋與 weight transport</a>
+<li><a href="#隱藏膜電位回饋與-weight-transport"
+id="toc-隱藏膜電位回饋與-weight-transport">5. 隱藏膜電位回饋與 weight
+transport</a>
 <ul>
 <li><a href="#讀取轉置權重仍然算局部嗎"
 id="toc-讀取轉置權重仍然算局部嗎">讀取轉置權重仍然算局部嗎？</a></li>
 </ul></li>
-<li><a href="#verification" id="toc-verification">6.
+<li><a href="#目前驗證到哪裡" id="toc-目前驗證到哪裡">6.
 目前驗證到哪裡</a></li>
 </ul>
 </nav>
@@ -266,7 +269,8 @@ id="toc-讀取轉置權重仍然算局部嗎">讀取轉置權重仍然算局部�
 transport</strong>，要改的是<a
 href="#weight-transport">輸出誤差回到隱藏層的那一行</a>。前向
 IF、局部目標函數和兩層的 eligibility 都有各自的公式。</p>
-<h2 id="neurons">1. 神經元與前向訊號</h2>
+<p><a id="neurons"></a></p>
+<h2 id="神經元與前向訊號">1. 神經元與前向訊號</h2>
 <p>時間
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>t</mi><mo>=</mo><mn>0</mn><mo>,</mo><mi>…</mi><mo>,</mo><mi>T</mi><mo>−</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">t=0,\ldots,T-1</annotation></semantics></math>
 以離散步計算。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>v</mi><mi>t</mi></msub><annotation encoding="application/x-tex">v_t</annotation></semantics></math>
@@ -346,7 +350,8 @@ style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/M
 IF 鏈，拿各輸出單元在
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>T</mi><mo>=</mo><mn>32</mn></mrow><annotation encoding="application/x-tex">T=32</annotation></semantics></math>
 步內的放電總數做分類。</p>
-<h2 id="objective">2. 預測誤差與目標函數</h2>
+<p><a id="objective"></a></p>
+<h2 id="預測誤差與目標函數">2. 預測誤差與目標函數</h2>
 <p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>α</mi><mo>=</mo><mn>1</mn><mo>−</mo><mrow><mi>exp</mi><mo>&#8289;</mo></mrow><mo stretchy="false" form="prefix">(</mo><mi>−</mi><mn>1</mn><mi>/</mi><mn>2</mn><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\alpha=1-\exp(-1/2)</annotation></semantics></math>
 是目前實作的低通係數。先做活動差，再濾成誤差 trace：</p>
 <p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mtable><mtr><mtd columnalign="right" style="text-align: right; padding-right: 0"><msubsup><mi>e</mi><mi>t</mi><mi>h</mi></msubsup></mtd><mtd columnalign="left" style="text-align: left; padding-left: 0"><mo>=</mo><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><mi>α</mi><mo stretchy="false" form="postfix">)</mo><msubsup><mi>e</mi><mrow><mi>t</mi><mo>−</mo><mn>1</mn></mrow><mi>h</mi></msubsup><mo>+</mo><mi>α</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>h</mi><mi>t</mi></msub><mo>−</mo><msub><mover><mi>h</mi><mo accent="true">̂</mo></mover><mi>t</mi></msub><mo stretchy="false" form="postfix">)</mo><mo>,</mo></mtd></mtr><mtr><mtd columnalign="right" style="text-align: right; padding-right: 0"><msubsup><mi>e</mi><mi>t</mi><mi>y</mi></msubsup></mtd><mtd columnalign="left" style="text-align: left; padding-left: 0"><mo>=</mo><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><mi>α</mi><mo stretchy="false" form="postfix">)</mo><msubsup><mi>e</mi><mrow><mi>t</mi><mo>−</mo><mn>1</mn></mrow><mi>y</mi></msubsup><mo>+</mo><mi>α</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>y</mi><mi>t</mi></msub><mo>−</mo><msub><mover><mi>y</mi><mo accent="true">̂</mo></mover><mi>t</mi></msub><mo stretchy="false" form="postfix">)</mo><mi>.</mi></mtd></mtr></mtable><annotation encoding="application/x-tex">
@@ -369,7 +374,9 @@ E = \frac{1}{2NT}\sum_{n=1}^{N}\sum_{t=0}^{T-1}
 僅供記錄及數值檢查。權重更新把當次產生的表徵、回饋和教師序列視為給定，取各層預測項的局部偏導。若要對整個閉環系統取總導數，還會有「權重改變
 → 回饋和表徵跟著變 →
 其他誤差改變」的項。此處的局部偏導只涵蓋表中的預測路徑。</p>
-<h2 id="eligibility">3. Surrogate 斜率與 eligibility</h2>
+<p><a id="eligibility"></a></p>
+<h2 id="surrogate-斜率與-eligibility">3. Surrogate 斜率與
+eligibility</h2>
 <p>前向放電由硬閾值決定。計算偏導時，用重置前的膜電位
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>u</mi><mrow><mi>j</mi><mo>,</mo><mi>t</mi></mrow></msub><annotation encoding="application/x-tex">u_{j,t}</annotation></semantics></math>
 算閾值附近的近似斜率：</p>
@@ -518,7 +525,8 @@ IF 的電位算
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>λ</mi><mn>0</mn></msub><mo>≈</mo><mn>0.0492</mn></mrow><annotation encoding="application/x-tex">\lambda_0\approx0.0492</annotation></semantics></math>
 增為
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>λ</mi><mn>1</mn></msub><mo>≈</mo><mn>0.2020</mn></mrow><annotation encoding="application/x-tex">\lambda_1\approx0.2020</annotation></semantics></math>。這就是晚一拍才出現的誤差，仍然能更新較早有貢獻的突觸的原因。</p>
-<h2 id="weight-update">4. 局部權重梯度與下降</h2>
+<p><a id="weight-update"></a></p>
+<h2 id="局部權重梯度與下降">4. 局部權重梯度與下降</h2>
 <p>對隱藏層，誤差是「實際表徵減去預測」。對輸出層，誤差是「教師減去預測」。給定這次的表徵和教師活動，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>∂</mi><msub><mi>e</mi><mrow><mi>j</mi><mo>,</mo><mi>t</mi></mrow></msub><mi>/</mi><mi>∂</mi><msub><mi>w</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub><mo>≈</mo><mi>−</mi><msub><mi>λ</mi><mrow><mi>i</mi><mi>j</mi><mo>,</mo><mi>t</mi></mrow></msub></mrow><annotation encoding="application/x-tex">\partial e_{j,t}/\partial w_{ij}\approx-\lambda_{ij,t}</annotation></semantics></math>。單步的平方誤差是
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>e</mi><mn>2</mn></msup><mi>/</mi><mn>2</mn></mrow><annotation encoding="application/x-tex">e^2/2</annotation></semantics></math>，它對
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>e</mi><annotation encoding="application/x-tex">e</annotation></semantics></math>
@@ -539,7 +547,9 @@ w_{ij} &amp;\leftarrow w_{ij}-\eta G_{ij}.
 batch 的
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>T</mi><annotation encoding="application/x-tex">T</annotation></semantics></math>
 步內固定，結束後才用 SGD 套用累積值。</p>
-<h2 id="weight-transport">5. 隱藏膜電位回饋與 weight transport</h2>
+<p><a id="weight-transport"></a></p>
+<h2 id="隱藏膜電位回饋與-weight-transport">5. 隱藏膜電位回饋與 weight
+transport</h2>
 <p>連續 PC
 的隱藏狀態下降，有「減自己的預測誤差」和「沿輸出預測的敏感度修正」兩項。這版借用那個方向，但採用<strong>當步</strong>的
 surrogate
@@ -640,7 +650,8 @@ style="text-align: left;"><code>eligibility[0/1].update(...)</code></td>
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msubsup><mi>W</mi><mn>2</mn><mi>⊤</mi></msubsup><annotation encoding="application/x-tex">W_2^\top</annotation></semantics></math>，確認重構行為，再拿固定
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
 做對照，並留意兩路回饋電荷的幅度及裁切比例。</p>
-<h2 id="verification">6. 目前驗證到哪裡</h2>
+<p><a id="verification"></a></p>
+<h2 id="目前驗證到哪裡">6. 目前驗證到哪裡</h2>
 <p>本節數字是 2026-11-27 簡化 <code>causal_pc.py</code>
 後重跑的。規則沒變，但浮點運算的順序變了，脈衝網路的軌跡會因此分岔，所以和簡化前的數字略有出入。簡化前的版本保留在
 git 的第一個 commit。</p>
