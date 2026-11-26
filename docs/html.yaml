@@ -1,0 +1,15 @@
+# pandoc settings for the HTML versions of the docs. Run from the repo root:
+#   pandoc -d docs/html.yaml docs/causal_pc_math.md -o docs/causal_pc_math.html
+#   pandoc -d docs/html.yaml -M lang=zh-Hant -M pagetitle="因果 PC-SNN 圖解教學" docs/tutorial.zh.md -o docs/tutorial.zh.html
+#   pandoc -d docs/html.yaml -M lang=en -M pagetitle="Causal PC-SNN tutorial" docs/tutorial.en.md -o docs/tutorial.en.html
+# Without mainfont, browsers fall back to a serif CJK font (PMingLiU on Windows).
+standalone: true
+toc: true
+html-math-method:
+  method: mathml
+filters:
+  - docs/md2html.lua
+variables:
+  mainfont: >-
+    "Segoe UI", "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", "Noto Sans CJK TC",
+    "Source Han Sans TC", sans-serif
