@@ -367,22 +367,37 @@ trace。最下面是誤差：綠色代表「放得不夠」，該加強；紅色
 <img src="figures/architecture.png" alt="架構圖" />
 <figcaption aria-hidden="true">架構圖</figcaption>
 </figure>
+<p>圖裡每個三角形代表一整群 IF
+神經元，紅色圓形是誤差單元，彩色虛線圈標出學習發生的突觸。</p>
 <ul>
-<li><strong>輸入 IF</strong>：64 顆，把像素變成脈衝。</li>
-<li><strong>隱藏預測</strong>：32 顆 IF，只收輸入經過 <span
+<li><strong>輸入 IF</strong>（<span
+class="math inline">\(a_t\)</span>）：64 顆，把像素變成脈衝。</li>
+<li><strong>隱藏預測</strong>（<span class="math inline">\(\hat
+h_t\)</span>，藍）：32 顆 IF，只收輸入經過 <span
 class="math inline">\(W_0, b_0\)</span>
 的電荷。它代表「只看輸入的話，隱藏層會怎麼放電」。</li>
-<li><strong>隱藏表徵</strong>：另外 32 顆
+<li><strong>隱藏表徵</strong>（<span
+class="math inline">\(h_t\)</span>，綠）：另外 32 顆
 IF，收到<strong>同樣的電荷，再加上回饋</strong>。真正送到輸出層的是它的脈衝。</li>
-<li><strong>輸出 IF</strong>：10 顆，讀隱藏表徵的脈衝經過 <span
+<li><strong>輸出 IF</strong>（<span class="math inline">\(\hat
+y_t\)</span>，橘）：10 顆，讀隱藏表徵的脈衝經過 <span
 class="math inline">\(W_1, b_1\)</span> 的電荷。</li>
-<li><strong>兩種誤差</strong>（紅框）：
+<li><strong>兩種誤差</strong>（紅色圓形，<span
+class="math inline">\(+\)</span> 和 <span
+class="math inline">\(-\)</span> 標出誰加誰減）：
 <ul>
-<li>隱藏誤差 = 低通（表徵 − 預測）</li>
-<li>輸出誤差 = 低通（教師 − 輸出）</li>
+<li>隱藏誤差 <span class="math inline">\(e^h_t\)</span> = 低通（表徵 −
+預測）</li>
+<li>輸出誤差 <span class="math inline">\(e^y_t\)</span> = 低通（教師 −
+輸出）</li>
 </ul></li>
-<li><strong>回饋</strong>（紫色虛線）：把這一步的輸出誤差乘上 surrogate
-斜率，經過 <span class="math inline">\(W_1^\top\)</span>
+<li><strong>學習</strong>（虛線圈）：<span
+class="math inline">\(W_0\)</span> 只用旁邊的隱藏誤差學，<span
+class="math inline">\(W_1\)</span> 只用旁邊的輸出誤差學，<span
+class="math inline">\(\lambda\)</span> 是第 7 節的 eligibility。</li>
+<li><strong>回饋</strong> <span
+class="math inline">\(f_{t+1}\)</span>（紫色虛線）：把這一步的輸出誤差乘上
+surrogate 斜率，經過 <span class="math inline">\(W_1^\top\)</span>
 送回隱藏層，乘以 8，再減掉 0.25
 倍的隱藏誤差（把表徵往預測拉回一點），限制在 ±0.5
 之內，<strong>在下一步</strong>加到隱藏表徵的電荷上。</li>

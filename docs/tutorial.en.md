@@ -169,17 +169,24 @@ Now put PC and spikes together. One training batch is 64 images, and each runs f
 
 ![Architecture](figures/architecture.png)
 
-Each triangle stands for a whole population of IF neurons, red circles are error units, and the coloured dashed rings mark the synapses where learning happens.
+**Each layer is one column, and every column has the same three parts**, just like PC in section 2:
 
-- **Input IF** ($a_t$): 64 neurons that turn pixels into spikes.
-- **Hidden prediction** ($\hat h_t$, blue): 32 IF neurons that receive only the input charge through $W_0, b_0$. They show how the hidden layer would fire given the input alone.
-- **Hidden representation** ($h_t$, green): another 32 IF neurons that receive **the same charge plus feedback**. Their spikes are what the output layer actually sees.
-- **Output IF** ($\hat y_t$, orange): 10 neurons reading the representation's spikes through $W_1, b_1$.
-- **Two errors** (red circles; $+$ and $-$ show which side is added and which subtracted):
-  - hidden error $e^h_t$ = low-pass(representation − prediction)
-  - output error $e^y_t$ = low-pass(teacher − output)
-- **Learning** (dashed rings): $W_0$ learns only from the hidden error next to it, $W_1$ only from the output error next to it; $\lambda$ is the eligibility from section 7.
-- **Feedback** $f_{t+1}$ (purple dashed arrow): this step's output error, times the surrogate slope, goes back through $W_1^\top$ to the hidden layer. It is multiplied by 8, has 0.25 × the hidden error subtracted (pulling the representation back towards the prediction a little), is clipped to ±0.5, and is added to the representation's charge **on the next step**.
+- **State** (green triangle, bottom): what the layer is actually doing.
+- **Prediction** (blue triangle, top): the charge sent from the layer below (closer to the input) through the weights, i.e. how the layer below thinks this layer should fire. This is $\mu$ from section 2.
+- **Error** (red circle, left): low-pass(state − prediction); $+$ and $-$ show which side is added and which subtracted.
+
+Each triangle stands for a whole population of IF neurons. Layer by layer:
+
+| | State | Prediction | Error |
+|:--|:--|:--|:--|
+| Layer 0: input (64) | $a_t$, clamped to the image's spikes | none | none |
+| Layer 1: hidden (32) | $h_t$ (also called the hidden representation), gets **the same charge as the prediction, plus feedback** | $\hat h_t$, gets only $a_t W_0 + b_0$ | $e^h_t$ |
+| Layer 2: output (10) | $y_t$, clamped to the teacher spikes | $\hat y_t$, gets $h_t W_1 + b_1$ | $e^y_t$ |
+
+Two things to notice. First, what travels up is always the **state**: the output layer reads $h_t$, not $\hat h_t$. Second, the output layer's prediction $\hat y_t$ is the network's ordinary output; during training its state is clamped to the teacher, so its error is "teacher − output". Adding another hidden layer means **inserting one more column exactly like layer 1**: blue, green and red.
+
+- **Learning** (yellow dashed rings): each weight learns only from the error of the layer it predicts, $W_0$ from $e^h_t$ and $W_1$ from $e^y_t$. $\lambda$ is the eligibility from section 7.
+- **Feedback** $f_{t+1}$ (purple dashed arrow) comes from the error of the next layer (closer to the output). This step's output error, times the surrogate slope, goes back through $W_1^\top$ to the hidden layer. It is multiplied by 8, has 0.25 × the hidden error subtracted (pulling the hidden state back towards the prediction a little), is clipped to ±0.5, and is added to the hidden state's charge **on the next step**.
 
 Map this back onto section 2: the hidden prediction plays the role of PC's $\mu$, and the hidden representation is the state $s$ that the next layer's error pushes around; their difference is the prediction error $e$. The difference is that continuous PC freezes time and relaxes to equilibrium, while this network **runs forward one step at a time, and feedback only affects the future**. It never goes back to change spikes that were already sent. That is what *causal* means here.
 
