@@ -14,6 +14,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.patches import Circle, FancyArrowPatch, FancyBboxPatch, Polygon
+from matplotlib.path import Path as MplPath
 
 import causal_pc as cpc
 from causal_pc import ALPHA, IF, STEPS, CausalPC, Eligibility, surrogate_slope
@@ -201,10 +202,37 @@ def error_unit(ax, x, y, r=0.34):
     ax.add_patch(Circle((x, y), r, color=INK["error"], zorder=4))
 
 
+GAP = 0.13  # every connection stops this far (in data units) short of what it joins
+
+
+def trimmed_arc(a, b, rad, gap=GAP):
+    """The arc3 curve from a to b with `gap` cut off both ends.
+
+    Returns the quadratic Bezier (start, control, end) of what is left and the unit
+    direction at its end, for drawing synapse markers.
+    """
+    a, b = np.asarray(a, float), np.asarray(b, float)
+    c = (a + b) / 2 + rad * np.array([b[1] - a[1], -(b[0] - a[0])])
+    point = lambda s: (1 - s) ** 2 * a + 2 * (1 - s) * s * c + s ** 2 * b
+    slope = lambda s: 2 * (1 - s) * (c - a) + 2 * s * (b - c)
+    length = np.sum(np.linalg.norm(np.diff([point(s) for s in np.linspace(0, 1, 41)], axis=0), axis=1))
+    s0, s1 = gap / length, 1 - gap / length
+    start, end = point(s0), point(s1)
+    control = start + (s1 - s0) / 2 * slope(s0)
+    direction = slope(s1) / np.linalg.norm(slope(s1))
+    return (start, control, end), direction
+
+
+def arc_patch(ax, a, b, color, rad, style, lw, ls, alpha, gap=GAP):
+    (start, control, end), direction = trimmed_arc(a, b, rad, gap)
+    path = MplPath([start, control, end], [MplPath.MOVETO, MplPath.CURVE3, MplPath.CURVE3])
+    ax.add_patch(FancyArrowPatch(path=path, arrowstyle=style, mutation_scale=13, color=color, lw=lw, ls=ls,
+                                 alpha=alpha, zorder=3))
+    return end, direction
+
+
 def curve(ax, a, b, color, rad=0.0, lw=2.0, ls="-", alpha=1.0):
-    ax.add_patch(FancyArrowPatch(a, b, arrowstyle="-|>", mutation_scale=13, color=color, lw=lw, ls=ls,
-                                 alpha=alpha, connectionstyle=f"arc3,rad={rad}", shrinkA=0, shrinkB=0,
-                                 zorder=3))
+    arc_patch(ax, a, b, color, rad, "-|>", lw, ls, alpha)
 
 
 def on_arc(start, end, rad, s):
@@ -233,20 +261,14 @@ def panel(ax, x0, x1, title):
 def synapse(ax, a, b, color, kind, rad=0.0, lw=1.5, ls="-", alpha=1.0):
     """A connection ending in a dot (excitatory, +), a flat bar (inhibitory, -) or an
     arrowhead (a weight matrix whose entries can have either sign)."""
-    ax.add_patch(FancyArrowPatch(a, b, arrowstyle="-|>" if kind == "signed" else "-", mutation_scale=13,
-                                 color=color, lw=lw, ls=ls, alpha=alpha, connectionstyle=f"arc3,rad={rad}",
-                                 shrinkA=0, shrinkB=0, zorder=3))
+    end, (dx, dy) = arc_patch(ax, a, b, color, rad, "-|>" if kind == "signed" else "-", lw, ls, alpha)
     if kind == "exc":
-        ax.add_patch(Circle(b, 0.085, color=color, alpha=alpha, zorder=5))
+        ax.add_patch(Circle(end, 0.085, color=color, alpha=alpha, zorder=5))
     elif kind == "inh":
-        # The bar sits across the arc's final direction: from its control point to b.
-        cx, cy = on_arc(a, b, rad, 0.5)
-        cx, cy = 2 * cx - (a[0] + b[0]) / 2, 2 * cy - (a[1] + b[1]) / 2
-        dx, dy = b[0] - cx, b[1] - cy
-        norm = (dx * dx + dy * dy) ** 0.5
-        px, py = -dy / norm * 0.16, dx / norm * 0.16
-        ax.plot([b[0] - px, b[0] + px], [b[1] - py, b[1] + py], color=color, lw=lw * 1.6, alpha=alpha,
-                solid_capstyle="butt", zorder=5)
+        # The bar sits across the arc's final direction.
+        px, py = -dy * 0.16, dx * 0.16
+        ax.plot([end[0] - px, end[0] + px], [end[1] - py, end[1] + py], color=color, lw=lw * 1.6,
+                alpha=alpha, solid_capstyle="butt", zorder=5)
 
 
 def layer(ax, x, pred, state, error, state_role, self_feedback=False):
@@ -255,7 +277,7 @@ def layer(ax, x, pred, state, error, state_role, self_feedback=False):
     text(ax, x + 0.6, 6.55, "prediction", color=INK["gray"], size=12.5, va="center")
     neuron(ax, x, 2.6, INK["state"]); text(ax, x, 1.75, state, ha="center"); role(ax, x, 1.55, state_role)
     ex = x - 1.7
-    error_unit(ax, ex, 4.65); text(ax, ex - 0.45, 4.5, error, ha="right"); role(ax, ex, 4.15, "error")
+    error_unit(ax, ex, 4.65); text(ax, ex - 0.45, 4.5, error, ha="right"); role(ax, ex - 0.62, 4.1, "error")
     # error = state - prediction: the state excites it, the prediction inhibits it
     synapse(ax, (x - 0.4, 6.3), (ex + 0.22, 4.93), INK["ink"], "inh", rad=0.15, alpha=0.8)
     synapse(ax, (x - 0.45, 3.0), (ex + 0.24, 4.38), INK["ink"], "exc", rad=-0.25, alpha=0.8)
@@ -357,7 +379,7 @@ def fig_inference():
             text(ax, x, 1.55, note, color=off, size=12.5, ha="center", va="top")
             ax.add_patch(Circle((x - 1.7, 4.65), 0.34, **GHOST))
             text(ax, x - 2.15, 4.5, error, color=off, ha="right")
-            role(ax, x - 1.7, 4.15, "no error")
+            role(ax, x - 2.32, 4.1, "no error")
 
         # The only signals left: one feed-forward IF chain.
         curve(ax, (2.45, 2.85), (7.85, 6.55), c["ink"], rad=-0.12)
