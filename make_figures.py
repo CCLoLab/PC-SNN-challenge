@@ -181,31 +181,24 @@ def fig_pc(data):
 
 # --- 6. Architecture diagram ------------------------------------------------------------
 # One column per layer (prediction, state, error), so a deeper net just adds columns.
-# Dark neon style; text in Computer Modern to match the maths.
+# White background for papers and slides; text in Computer Modern to match the maths.
 
-NEON = {"pred": "#5fb4ff", "state": "#5ee3a8", "error": "#ff5f7a", "learn": "#ffd166",
-        "feedback": "#c77dff", "gray": "#9aa5b1", "white": "#f2f2f2", "panel": "#161b22"}
-DARK = {"figure.facecolor": "black", "axes.facecolor": "black", "savefig.facecolor": "black",
-        "font.family": "serif", "font.serif": ["cmr10"], "mathtext.fontset": "cm",
-        "axes.unicode_minus": False, "axes.formatter.use_mathtext": True}
-
-
-def glow(ax, x, y, color, radius, layers=14):
-    """Soft halo: stacked translucent discs."""
-    for k in range(layers, 0, -1):
-        ax.add_patch(Circle((x, y), radius * (1 + 0.16 * k), color=color, alpha=0.018, lw=0, zorder=2))
+INK = {"pred": "#2b6cb0", "state": "#2f855a", "error": "#c53030", "learn": "#b7791f",
+       "feedback": "#6b46c1", "gray": "#4a5568", "ink": "#1a202c", "panel": "#f4f6f8",
+       "edge": "#cbd5e0"}
+LIGHT = {"figure.facecolor": "white", "axes.facecolor": "white", "savefig.facecolor": "white",
+         "font.family": "serif", "font.serif": ["cmr10"], "mathtext.fontset": "cm",
+         "axes.unicode_minus": False, "axes.formatter.use_mathtext": True}
 
 
 def neuron(ax, x, y, color, size=0.45):
     """A population of IF neurons, drawn as a rounded pyramidal-cell triangle."""
-    glow(ax, x, y, color, size)
     pts = [(x - size * 0.82, y - size * 0.62), (x + size * 0.82, y - size * 0.62), (x, y + size * 0.95)]
-    ax.add_patch(Polygon(pts, closed=True, facecolor=color, edgecolor=color, lw=7, joinstyle="round", zorder=4))
+    ax.add_patch(Polygon(pts, closed=True, facecolor=color, edgecolor=color, lw=5, joinstyle="round", zorder=4))
 
 
 def error_unit(ax, x, y, r=0.34):
-    glow(ax, x, y, NEON["error"], r)
-    ax.add_patch(Circle((x, y), r, color=NEON["error"], zorder=4))
+    ax.add_patch(Circle((x, y), r, color=INK["error"], zorder=4))
 
 
 def curve(ax, a, b, color, rad=0.0, lw=2.0, ls="-", alpha=1.0):
@@ -214,37 +207,46 @@ def curve(ax, a, b, color, rad=0.0, lw=2.0, ls="-", alpha=1.0):
                                  zorder=3))
 
 
-def text(ax, x, y, s, color=NEON["white"], size=19, **kw):
+def on_arc(start, end, rad, s):
+    """Point at fraction s along matplotlib's arc3 connection (a quadratic Bezier)."""
+    (x0, y0), (x2, y2) = start, end
+    cx = (x0 + x2) / 2 + rad * (y2 - y0)
+    cy = (y0 + y2) / 2 - rad * (x2 - x0)
+    return ((1 - s) ** 2 * x0 + 2 * (1 - s) * s * cx + s ** 2 * x2,
+            (1 - s) ** 2 * y0 + 2 * (1 - s) * s * cy + s ** 2 * y2)
+
+
+def text(ax, x, y, s, color=INK["ink"], size=19, **kw):
     ax.text(x, y, s, color=color, fontsize=size, zorder=6, **kw)
 
 
 def role(ax, x, y, s):
-    text(ax, x, y, s, color=NEON["gray"], size=12.5, ha="center", va="top")
+    text(ax, x, y, s, color=INK["gray"], size=12.5, ha="center", va="top")
 
 
 def panel(ax, x0, x1, title):
     ax.add_patch(FancyBboxPatch((x0, 1.25), x1 - x0, 7.05, boxstyle="round,pad=0.05,rounding_size=0.35",
-                                facecolor=NEON["panel"], edgecolor="#2d333b", lw=1.2, zorder=1))
-    text(ax, (x0 + x1) / 2, 8.55, title, color=NEON["gray"], size=15, ha="center")
+                                facecolor=INK["panel"], edgecolor=INK["edge"], lw=1.0, zorder=1))
+    text(ax, (x0 + x1) / 2, 8.55, title, color=INK["gray"], size=15, ha="center")
 
 
 def layer(ax, x, pred, state, error, state_role):
     """One column: prediction (top), state (bottom), their error (left, between them)."""
-    neuron(ax, x, 6.7, NEON["pred"]); text(ax, x, 7.35, pred, ha="center")
-    text(ax, x + 0.6, 6.55, "prediction", color=NEON["gray"], size=12.5, va="center")
-    neuron(ax, x, 2.6, NEON["state"]); text(ax, x, 1.75, state, ha="center"); role(ax, x, 1.55, state_role)
+    neuron(ax, x, 6.7, INK["pred"]); text(ax, x, 7.35, pred, ha="center")
+    text(ax, x + 0.6, 6.55, "prediction", color=INK["gray"], size=12.5, va="center")
+    neuron(ax, x, 2.6, INK["state"]); text(ax, x, 1.75, state, ha="center"); role(ax, x, 1.55, state_role)
     ex = x - 1.7
     error_unit(ax, ex, 4.65); text(ax, ex - 0.45, 4.5, error, ha="right"); role(ax, ex, 4.15, "error")
     # error = state - prediction
-    curve(ax, (x - 0.4, 6.3), (ex + 0.2, 4.95), NEON["white"], rad=0.15, lw=1.3, alpha=0.75)
-    curve(ax, (x - 0.4, 3.0), (ex + 0.2, 4.35), NEON["white"], rad=-0.15, lw=1.3, alpha=0.75)
+    curve(ax, (x - 0.4, 6.3), (ex + 0.2, 4.95), INK["ink"], rad=0.15, lw=1.3, alpha=0.75)
+    curve(ax, (x - 0.4, 3.0), (ex + 0.2, 4.35), INK["ink"], rad=-0.15, lw=1.3, alpha=0.75)
     text(ax, x - 0.65, 5.3, r"$-$", size=17)
     text(ax, x - 1.15, 3.05, r"$+$", size=17)
 
 
 def fig_architecture():
-    c = NEON
-    with plt.rc_context(DARK):
+    c = INK
+    with plt.rc_context(LIGHT):
         fig, ax = plt.subplots(figsize=(12, 7.2))
         ax.set(xlim=(0, 16), ylim=(-1.2, 9.2), aspect="equal")
         ax.axis("off")
@@ -260,11 +262,11 @@ def fig_architecture():
 
         # Forward charge from the state below. The hidden state gets the same charge as the
         # hidden prediction, plus feedback. The output state is the teacher, so it gets none.
-        curve(ax, (2.45, 2.85), (7.85, 6.55), c["white"], rad=-0.12)
-        curve(ax, (2.5, 2.6), (7.8, 2.6), c["white"])
+        curve(ax, (2.45, 2.85), (7.85, 6.55), c["ink"], rad=-0.12)
+        curve(ax, (2.5, 2.6), (7.8, 2.6), c["ink"])
         text(ax, 3.9, 5.0, r"$W_0$", color=c["gray"], size=17)
         text(ax, 4.2, 2.05, r"$W_0$", color=c["gray"], size=17, ha="center")
-        curve(ax, (8.9, 2.9), (13.85, 6.55), c["white"], rad=-0.1)
+        curve(ax, (8.9, 2.9), (13.85, 6.55), c["ink"], rad=-0.1)
         text(ax, 10.55, 5.25, r"$W_1$", color=c["gray"], size=17)
 
         # Feedback from the error one layer up, applied on the next step.
@@ -275,16 +277,17 @@ def fig_architecture():
         text(ax, 8.2, -0.6, "feedback charge: computed now, added to the hidden state's charge at step t+1",
              color=c["feedback"], size=12.5, ha="center")
 
-        # Where learning happens: each weight uses the error of the layer it predicts.
-        for x, y, eq in [(7.6, 6.45, r"$\Delta W_0 \propto e^h_t\,\lambda^0_t$"),
-                         (13.6, 6.45, r"$\Delta W_1 \propto e^y_t\,\lambda^1_t$")]:
-            ax.add_patch(Circle((x, y), 0.24, fill=False, ec=c["learn"], lw=2.2, ls=(0, (2, 2)), zorder=5))
-            ax.plot([x - 0.15, x - 1.0], [y + 0.2, y + 1.2], color=c["gray"], lw=0.8, zorder=5)
-            text(ax, x - 1.0, y + 1.25, eq, color=c["learn"], size=17, ha="right")
+        # Where learning happens: each error unit updates the weights that predict its layer.
+        for error_at, start, end, rad, name in [((6.7, 4.65), (2.45, 2.85), (7.85, 6.55), -0.12, r"$\Delta W_0$"),
+                                                ((12.7, 4.65), (8.9, 2.9), (13.85, 6.55), -0.1, r"$\Delta W_1$")]:
+            x, y = on_arc(start, end, rad, 0.78)
+            curve(ax, (error_at[0] - 0.05, error_at[1] + 0.36), (x, y), c["learn"], lw=1.8,
+                  ls=(0, (3, 2)))
+            text(ax, x - 0.15, y + 0.12, name, color=c["learn"], size=17, ha="right")
 
         ax.text(8.2, -1.1, "Each layer is one column: a prediction, a state and their error.\n"
                 "A deeper network inserts more columns like layer 1.",
-                color=c["white"], fontsize=16, ha="center", va="top", linespacing=1.3)
+                color=c["ink"], fontsize=16, ha="center", va="top", linespacing=1.3)
         fig.savefig(OUT / "architecture.png", dpi=150, bbox_inches="tight", pad_inches=0.25)
         plt.close(fig)
         print("wrote architecture.png")

@@ -185,7 +185,7 @@ Each triangle stands for a whole population of IF neurons. Layer by layer:
 
 Two things to notice. First, what travels up is always the **state**: the output layer reads $h_t$, not $\hat h_t$. Second, the output layer's prediction $\hat y_t$ is the network's ordinary output; during training its state is clamped to the teacher, so its error is "teacher − output". Adding another hidden layer means **inserting one more column exactly like layer 1**: blue, green and red.
 
-- **Learning** (yellow dashed rings): each weight learns only from the error of the layer it predicts, $W_0$ from $e^h_t$ and $W_1$ from $e^y_t$. $\lambda$ is the eligibility from section 7.
+- **Learning** (gold dashed arrows, $\Delta W$): each arrow points from an error to the weights it updates. Each weight learns only from the error of the layer it predicts: $\Delta W_0 \propto e^h_t\,\lambda^0_t$ and $\Delta W_1 \propto e^y_t\,\lambda^1_t$. $\lambda$ is the eligibility from section 7.
 - **Feedback** $f_{t+1}$ (purple dashed arrow) comes from the error of the next layer (closer to the output). It is computed now and added to the hidden state's charge **on the next step**:
 
   $$
