@@ -186,7 +186,15 @@ Each triangle stands for a whole population of IF neurons. Layer by layer:
 Two things to notice. First, what travels up is always the **state**: the output layer reads $h_t$, not $\hat h_t$. Second, the output layer's prediction $\hat y_t$ is the network's ordinary output; during training its state is clamped to the teacher, so its error is "teacher − output". Adding another hidden layer means **inserting one more column exactly like layer 1**: blue, green and red.
 
 - **Learning** (yellow dashed rings): each weight learns only from the error of the layer it predicts, $W_0$ from $e^h_t$ and $W_1$ from $e^y_t$. $\lambda$ is the eligibility from section 7.
-- **Feedback** $f_{t+1}$ (purple dashed arrow) comes from the error of the next layer (closer to the output). This step's output error, times the surrogate slope, goes back through $W_1^\top$ to the hidden layer. It is multiplied by 8, has 0.25 × the hidden error subtracted (pulling the hidden state back towards the prediction a little), is clipped to ±0.5, and is added to the hidden state's charge **on the next step**.
+- **Feedback** $f_{t+1}$ (purple dashed arrow) comes from the error of the next layer (closer to the output). It is computed now and added to the hidden state's charge **on the next step**:
+
+  $$
+  f_{t+1} = \operatorname{clip}_{[-0.5,\,0.5]}\!\left(8\,(e^y_t \odot g^y_t)\,W_1^\top - 0.25\,e^h_t\right),
+  \qquad
+  \text{charge of } h_{t+1} = a_{t+1} W_0 + b_0 + f_{t+1}
+  $$
+
+  In words: the output error times the output neurons' surrogate slope $g^y_t$ goes back through $W_1^\top$ to the hidden layer, is multiplied by 8, has 0.25 × the hidden error subtracted (pulling the hidden state back towards the prediction a little), and is clipped to ±0.5. There is no feedback on the first step, $f_0 = 0$. So the only difference between $h_t$ and $\hat h_t$ is this one term $f_t$, and the hidden error $e^h_t$ measures how far the feedback has pushed the hidden layer.
 
 Map this back onto section 2: the hidden prediction plays the role of PC's $\mu$, and the hidden representation is the state $s$ that the next layer's error pushes around; their difference is the prediction error $e$. The difference is that continuous PC freezes time and relaxes to equilibrium, while this network **runs forward one step at a time, and feedback only affects the future**. It never goes back to change spikes that were already sent. That is what *causal* means here.
 

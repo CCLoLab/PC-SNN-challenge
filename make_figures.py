@@ -255,7 +255,7 @@ def fig_architecture():
         panel(ax, 11.3, 15.9, "layer 2: output")
         neuron(ax, 1.95, 2.6, c["state"]); text(ax, 1.95, 1.75, r"$a_t$", ha="center")
         role(ax, 1.95, 1.55, "state = image\n(clamped)")
-        layer(ax, 8.4, r"$\hat h_t$", r"$h_t$", r"$e^h_t$", "state\n(pushed by feedback)")
+        layer(ax, 8.4, r"$\hat h_t$", r"$h_t$", r"$e^h_t$", "state, its charge is\n" + r"$a_t W_0 + b_0 + f_t$")
         layer(ax, 14.4, r"$\hat y_t$", r"$y_t$", r"$e^y_t$", "state = teacher\n(clamped)")
 
         # Forward charge from the state below. The hidden state gets the same charge as the
@@ -272,6 +272,8 @@ def fig_architecture():
         text(ax, 10.6, 2.3, r"$f_{t+1}$", color=c["feedback"], size=18, ha="center")
         text(ax, 8.2, -0.15, r"$f_{t+1}=\mathrm{clip}\,(\,8\,(e^y_t\odot g^y_t)\,W_1^{\top}-0.25\,e^h_t\,)$",
              color=c["feedback"], size=16, ha="center")
+        text(ax, 8.2, -0.6, "feedback charge: computed now, added to the hidden state's charge at step t+1",
+             color=c["feedback"], size=12.5, ha="center")
 
         # Where learning happens: each weight uses the error of the layer it predicts.
         for x, y, eq in [(7.6, 6.45, r"$\Delta W_0 \propto e^h_t\,\lambda^0_t$"),
@@ -280,7 +282,7 @@ def fig_architecture():
             ax.plot([x - 0.15, x - 1.0], [y + 0.2, y + 1.2], color=c["gray"], lw=0.8, zorder=5)
             text(ax, x - 1.0, y + 1.25, eq, color=c["learn"], size=17, ha="right")
 
-        ax.text(8.2, -0.75, "Each layer is one column: a prediction, a state and their error.\n"
+        ax.text(8.2, -1.1, "Each layer is one column: a prediction, a state and their error.\n"
                 "A deeper network inserts more columns like layer 1.",
                 color=c["white"], fontsize=16, ha="center", va="top", linespacing=1.3)
         fig.savefig(OUT / "architecture.png", dpi=150, bbox_inches="tight", pad_inches=0.25)

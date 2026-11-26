@@ -561,6 +561,22 @@ m_t^y=e_t^y\odot g_t^y,\qquad
  \left(\gamma\,m_t^y W_2^\top-0.25\,e_t^h\right).
 }
 </annotation></semantics></math></p>
+<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>f</mi><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub><annotation encoding="application/x-tex">f_{t+1}</annotation></semantics></math>
+是一筆<strong>電荷</strong>，只用在一個地方：下一步隱藏表徵 IF
+的輸入。對照第 1 節，兩組隱藏 IF 在
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">t+1</annotation></semantics></math>
+步收到的電荷是</p>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><munder><munder><mrow><msubsup><mi>q</mi><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow><mi>h</mi></msubsup><mo>=</mo><msub><mi>a</mi><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub><msub><mi>W</mi><mn>1</mn></msub><mo>+</mo><msub><mi>b</mi><mn>1</mn></msub></mrow><mo accent="true">⏟</mo></munder><mrow><mrow><mtext mathvariant="normal">隱藏預測 </mtext><mspace width="0.333em"></mspace></mrow><msub><mover><mi>h</mi><mo accent="true">̂</mo></mover><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub></mrow></munder><mo>,</mo><mspace width="2.0em"></mspace><munder><munder><mrow><msubsup><mi>q</mi><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow><mi>h</mi></msubsup><mo>+</mo><msub><mi>f</mi><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub></mrow><mo accent="true">⏟</mo></munder><mrow><mrow><mtext mathvariant="normal">隱藏表徵 </mtext><mspace width="0.333em"></mspace></mrow><msub><mi>h</mi><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub></mrow></munder><mo>,</mo><mspace width="2.0em"></mspace><msub><mi>f</mi><mn>0</mn></msub><mo>=</mo><mn>0</mn><mi>.</mi></mrow><annotation encoding="application/x-tex">
+\underbrace{q^h_{t+1}=a_{t+1}W_1+b_1}_{\text{隱藏預測 }\hat h_{t+1}},\qquad
+\underbrace{q^h_{t+1}+f_{t+1}}_{\text{隱藏表徵 }h_{t+1}},\qquad f_0=0 .
+</annotation></semantics></math></p>
+<p>所以兩組隱藏 IF 唯一的差別就是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>f</mi><annotation encoding="application/x-tex">f</annotation></semantics></math>：沒有回饋時（<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>γ</mi><mo>=</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">\gamma=0</annotation></semantics></math>），兩者每一步都收到一樣的電荷，放電完全相同，隱藏誤差
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>e</mi><mi>h</mi></msup><annotation encoding="application/x-tex">e^h</annotation></semantics></math>
+恆為零，第一層也就不會更新（見<a href="#verification">第 6 節</a>的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>γ</mi><mo>=</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">\gamma=0</annotation></semantics></math>
+對照）。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mn>0.25</mn><mspace width="0.167em"></mspace><msubsup><mi>e</mi><mi>t</mi><mi>h</mi></msubsup></mrow><annotation encoding="application/x-tex">-0.25\,e^h_t</annotation></semantics></math>
+這一項把表徵往預測拉回一點，避免回饋把表徵推得太遠。</p>
 <p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>γ</mi><annotation encoding="application/x-tex">\gamma</annotation></semantics></math>
 是 <code>--feedback-gain</code>。這裡的
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msubsup><mi>m</mi><mi>t</mi><mi>y</mi></msubsup><annotation encoding="application/x-tex">m_t^y</annotation></semantics></math>
