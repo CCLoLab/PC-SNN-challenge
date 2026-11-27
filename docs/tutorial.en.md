@@ -190,13 +190,13 @@ What travels up to the next layer is the **state**: the output layer reads $`h_t
 - **Learning** (gold dashed arrows, $`\Delta W`$): each arrow points from an error to the weights it updates. Each weight learns only from the error of the layer it predicts: $`\Delta W_0 \propto e^h_t\,\lambda^0_t`$ and $`\Delta W_1 \propto e^y_t\,\lambda^1_t`$. $`\lambda`$ is the eligibility from section 7. $`W_0`$ is **one matrix shared** by the hidden prediction and the hidden state, so $`\Delta W_0`$ has two arrows: one update changes both connections. (The eligibility uses the prediction neurons' voltage, because the prediction is the term of the error that the weights affect directly.)
 - **Feedback** $`f_{t+1}`$ (purple dashed arrows) has two sources: the error of the next layer (closer to the output), sent back through $`W_1^\top`$, and the layer's own hidden error, which pulls the state back towards the prediction through an inhibitory connection (factor 0.25). It is computed on this step and added to the hidden state's charge **on the next step**:
 
-  ```math
-  f_{t+1} = \operatorname{clip}_{[-0.5,\,0.5]}\!\left(8\,(e^y_t \odot g^y_t)\,W_1^\top - 0.25\,e^h_t\right),
-  \qquad
-  \text{charge of } h_{t+1} = a_{t+1} W_0 + b_0 + f_{t+1}
-  ```
+```math
+f_{t+1} = \operatorname{clip}_{[-0.5,\,0.5]}\!\left(8\,(e^y_t \odot g^y_t)\,W_1^\top - 0.25\,e^h_t\right),
+\qquad
+\text{charge of } h_{t+1} = a_{t+1} W_0 + b_0 + f_{t+1}
+```
 
-  The output error times the output neurons' surrogate slope $`g^y_t`$ goes back through $`W_1^\top`$ to the hidden layer, is multiplied by 8, has 0.25 × the hidden error subtracted, and is clipped to ±0.5. There is no feedback on the first step, $`f_0 = 0`$. So the charges of $`h_t`$ and $`\hat h_t`$ differ only by $`f_t`$, and the hidden error $`e^h_t`$ measures how far the feedback has moved the hidden layer away from the prediction.
+The output error times the output neurons' surrogate slope $`g^y_t`$ goes back through $`W_1^\top`$ to the hidden layer, is multiplied by 8, has 0.25 × the hidden error subtracted, and is clipped to ±0.5. There is no feedback on the first step, $`f_0 = 0`$. So the charges of $`h_t`$ and $`\hat h_t`$ differ only by $`f_t`$, and the hidden error $`e^h_t`$ measures how far the feedback has moved the hidden layer away from the prediction.
 
 Compared with section 2: the hidden prediction corresponds to PC's $`\mu`$, and the hidden representation to the state $`s`$ that the next layer's error moves; their difference is the prediction error $`e`$. The difference is that continuous PC relaxes to equilibrium at a fixed point in time, while this network **computes forward one step at a time, and feedback only affects later steps**. Spikes that were already sent are never changed. That is what *causal* means here.
 
