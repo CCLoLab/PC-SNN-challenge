@@ -2,10 +2,13 @@
 <html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="generator" content="pandoc" />
+  <meta name="generator" content="pandoc 3.11" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
   <title>Causal PC-SNN tutorial</title>
   <style>
+    /* Default styles provided by pandoc.
+    ** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+    */
     html {
       font-family: "Segoe UI", "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", "Noto Sans CJK TC", "Source Han Sans TC", sans-serif;
       color: #1a1a1a;
@@ -39,7 +42,6 @@
       body {
         background-color: transparent;
         color: black;
-        font-size: 12pt;
       }
       p, h2, h3 {
         orphans: 3;
@@ -89,6 +91,7 @@
       color: #606060;
     }
     code {
+      white-space: pre-wrap;
       font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
       font-size: 85%;
       margin: 0;
@@ -152,10 +155,13 @@
     #TOC a:not(:hover) {
       text-decoration: none;
     }
-    code{white-space: pre-wrap;}
     span.smallcaps{font-variant: small-caps;}
-    div.columns{display: flex; gap: min(4vw, 1.5em);}
-    div.column{flex: auto; overflow-x: auto;}
+    div.columns{display: flex; gap: 1.5em;}
+    div.column{flex: auto;}
+    @media screen {
+    div.columns{gap: min(4vw, 1.5em);}
+    div.column{overflow-x: auto;}
+    }
     div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
     /* The extra [class] is a hack that increases specificity enough to
        override a similar rule in reveal.js */
@@ -171,20 +177,19 @@
 <body>
 <nav id="TOC" role="doc-toc">
 <ul>
-<li><a href="#from-backprop-to-a-causal-pc-snn-step-by-step"
-id="toc-from-backprop-to-a-causal-pc-snn-step-by-step">From backprop to
-a causal PC-SNN, step by step</a>
+<li><a href="#from-backprop-to-a-causal-pc-snn"
+id="toc-from-backprop-to-a-causal-pc-snn">From backprop to a causal
+PC-SNN</a>
 <ul>
-<li><a href="#why-bother" id="toc-why-bother">0. Why bother?</a></li>
-<li><a href="#the-starting-point-an-ordinary-network-and-backprop"
-id="toc-the-starting-point-an-ordinary-network-and-backprop">1. The
-starting point: an ordinary network and backprop</a>
+<li><a href="#motivation-three-problems-with-backprop"
+id="toc-motivation-three-problems-with-backprop">0. Motivation: three
+problems with backprop</a></li>
+<li><a href="#an-ordinary-network-and-backprop"
+id="toc-an-ordinary-network-and-backprop">1. An ordinary network and
+backprop</a>
 <ul>
-<li><a href="#how-the-network-computes-an-answer"
-id="toc-how-the-network-computes-an-answer">How the network computes an
-answer</a></li>
-<li><a href="#what-is-a-gradient" id="toc-what-is-a-gradient">What is a
-gradient?</a></li>
+<li><a href="#forward-pass" id="toc-forward-pass">Forward pass</a></li>
+<li><a href="#gradients" id="toc-gradients">Gradients</a></li>
 <li><a href="#backprop-the-chain-rule-layer-by-layer"
 id="toc-backprop-the-chain-rule-layer-by-layer">Backprop: the chain
 rule, layer by layer</a></li>
@@ -193,9 +198,9 @@ rule, layer by layer</a></li>
 id="toc-continuous-predictive-coding-pc">2. Continuous predictive coding
 (PC)</a>
 <ul>
-<li><a href="#a-different-view-let-each-layer-predict"
-id="toc-a-different-view-let-each-layer-predict">A different view: let
-each layer predict</a></li>
+<li><a href="#each-layer-predicts-the-next"
+id="toc-each-layer-predicts-the-next">Each layer predicts the
+next</a></li>
 <li><a href="#four-steps-per-training-batch"
 id="toc-four-steps-per-training-batch">Four steps per training
 batch</a></li>
@@ -204,9 +209,8 @@ batch</a></li>
 id="toc-spikes-the-integrate-and-fire-if-neuron">3. Spikes: the
 integrate-and-fire (IF) neuron</a>
 <ul>
-<li><a href="#turning-an-image-into-spikes"
-id="toc-turning-an-image-into-spikes">Turning an image into
-spikes</a></li>
+<li><a href="#input-encoding" id="toc-input-encoding">Input
+encoding</a></li>
 </ul></li>
 <li><a href="#spikes-are-not-differentiable-the-surrogate-slope"
 id="toc-spikes-are-not-differentiable-the-surrogate-slope">4. Spikes are
@@ -221,11 +225,11 @@ causal PC-SNN</a>
 id="toc-at-inference-one-feed-forward-chain-is-left">At inference, one
 feed-forward chain is left</a></li>
 </ul></li>
-<li><a href="#eligibility-how-a-synapse-knows-if-it-helped"
-id="toc-eligibility-how-a-synapse-knows-if-it-helped">7. Eligibility:
-how a synapse knows if it helped</a></li>
-<li><a href="#what-it-learns" id="toc-what-it-learns">8. What it
-learns</a></li>
+<li><a href="#eligibility-a-synapses-accumulated-effect"
+id="toc-eligibility-a-synapses-accumulated-effect">7. Eligibility: a
+synapse’s accumulated effect</a></li>
+<li><a href="#training-results" id="toc-training-results">8. Training
+results</a></li>
 <li><a href="#removing-weight-transport"
 id="toc-removing-weight-transport">9. Removing weight transport</a></li>
 <li><a href="#the-contest-where-the-time-goes"
@@ -236,52 +240,52 @@ glossary</a></li>
 </ul></li>
 </ul>
 </nav>
-<h1 id="from-backprop-to-a-causal-pc-snn-step-by-step">From backprop to
-a causal PC-SNN, step by step</h1>
+<h1 id="from-backprop-to-a-causal-pc-snn">From backprop to a causal
+PC-SNN</h1>
 <p><a href="tutorial.zh.html">中文版</a> · <a
 href="causal_pc_math.html">Full derivations</a> · <a
 href="contest.md">Contest rules</a></p>
-<p>This tutorial starts from the neural network you have probably seen
-before and adds one idea at a time: prediction errors, spikes, and time.
-It ends at the causal PC-SNN used in the contest. You do not need to
-know backpropagation already; section 1 starts from what a gradient is.
-Every figure is computed from the real code and data by <a
-href="../make_figures.py"><code>make_figures.py</code></a>, so rerunning
-it updates the figures whenever the code changes.</p>
-<p>All sections use the same data: sklearn’s <code>digits</code>, 1,797
-handwritten digits of 8×8 pixels, with brightness between 0 and 1. The
-task is to say which digit, 0 to 9, each image shows.</p>
+<p>This tutorial starts from an ordinary feed-forward network and adds
+prediction errors, spikes and time, in that order, ending at the causal
+PC-SNN used in the contest. Section 1 starts from what a gradient is, so
+no prior knowledge of backpropagation is needed. Every figure is
+computed from the real code and data by <a
+href="../make_figures.py"><code>make_figures.py</code></a>; rerun it
+after changing the code to update them.</p>
+<p>All sections use sklearn’s <code>digits</code>: 1,797 handwritten
+digits of 8×8 pixels with brightness between 0 and 1. The task is to
+classify each image as 0 to 9.</p>
 <hr />
-<h2 id="why-bother">0. Why bother?</h2>
+<h2 id="motivation-three-problems-with-backprop">0. Motivation: three
+problems with backprop</h2>
 <p>Almost every neural network today learns with
-<strong>backpropagation</strong> (BP). It works very well, but as a
-model of how the brain learns it has three awkward parts:</p>
+<strong>backpropagation</strong> (BP). BP works well, but as a model of
+how the brain learns it has three parts that are hard to map onto
+neurons:</p>
 <ol type="1">
 <li><strong>It runs backwards in time.</strong> BP first runs the whole
-computation forward, then sends the error back from the end to the
-start. Neurons have no moment where they rewind.</li>
-<li><strong>It needs distant information.</strong> To update one synapse
-you need the output error after it has been transformed through every
-layer in between, not just what the two neurons at that synapse
-know.</li>
-<li><strong>The backward path must know the forward weights.</strong>
-Sending the error back means multiplying by the transpose of the forward
-weights. This is the <strong>weight transport problem</strong>: how
-would the backward pathway know the forward weights exactly?</li>
+computation forward, then sends the error back from the output to the
+input. Neurons have no corresponding rewind phase.</li>
+<li><strong>Updates need non-local information.</strong> A synapse’s
+update depends on the output error after it has been transformed through
+every layer in between, not only on the activity of the two neurons at
+that synapse.</li>
+<li><strong>The backward path uses the forward weights.</strong> Sending
+the error back means multiplying by the transpose of the forward
+weights, so the backward path must know their values. This is the
+<strong>weight transport problem</strong>.</li>
 </ol>
-<p><strong>Predictive coding</strong> (PC) is one answer. Each layer
-tries to <strong>predict</strong> the activity it will receive, and
-learning uses only <strong>local</strong> signals: how wrong those
-predictions were. The goal of this tutorial is to understand how a PC
-network that <strong>uses spikes and only ever runs forward in
-time</strong> learns to recognise digits.</p>
+<p><strong>Predictive coding</strong> (PC) is a family of models that
+addresses these problems. Each layer predicts the activity it will
+receive, and learning uses only local prediction errors. The target
+model of this tutorial is a PC network that runs on spikes and only
+computes forward in time.</p>
 <hr />
-<h2 id="the-starting-point-an-ordinary-network-and-backprop">1. The
-starting point: an ordinary network and backprop</h2>
-<h3 id="how-the-network-computes-an-answer">How the network computes an
-answer</h3>
+<h2 id="an-ordinary-network-and-backprop">1. An ordinary network and
+backprop</h2>
+<h3 id="forward-pass">Forward pass</h3>
 <p>The network is <code>64 → 32 → 10</code>: 64 pixels, 32 hidden units
-and 10 outputs, one per digit. Every layer does the same thing:</p>
+and 10 outputs, one per digit. Every layer computes the same thing:</p>
 <p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>z</mi><mo>=</mo><msub><mi>a</mi><mtext mathvariant="normal">previous</mtext></msub><mi>W</mi><mo>+</mo><mi>b</mi><mo>,</mo><mspace width="2.0em"></mspace><mi>a</mi><mo>=</mo><mi>f</mi><mo stretchy="false" form="prefix">(</mo><mi>z</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">
 z = a_{\text{previous}} W + b,\qquad a = f(z)
 </annotation></semantics></math></p>
@@ -291,25 +295,25 @@ is the weight matrix,
 the bias and
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>f</mi><annotation encoding="application/x-tex">f</annotation></semantics></math>
 the activation function. The hidden layer uses ReLU,
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>f</mi><mo stretchy="false" form="prefix">(</mo><mi>z</mi><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mrow><mi>max</mi><mo>&#8289;</mo></mrow><mo stretchy="false" form="prefix">(</mo><mn>0</mn><mo>,</mo><mi>z</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">f(z)=\max(0,z)</annotation></semantics></math>;
-the output layer has no activation. The largest output is the network’s
-guess.</p>
-<h3 id="what-is-a-gradient">What is a gradient?</h3>
-<p>One number measures how wrong the network is. It is called the
-<strong>loss</strong>; here it is the squared error</p>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>f</mi><mo stretchy="false" form="prefix">(</mo><mi>z</mi><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mrow><mi mathvariant="normal">max</mi><mo>&#8289;</mo></mrow><mo stretchy="false" form="prefix">(</mo><mn>0</mn><mo>,</mo><mi>z</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">f(z)=\max(0,z)</annotation></semantics></math>;
+the output layer has no activation. The predicted class is the largest
+output.</p>
+<h3 id="gradients">Gradients</h3>
+<p>The <strong>loss</strong> measures how far the output is from the
+target; here it is the squared error</p>
 <p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>L</mi><mo>=</mo><mstyle displaystyle="false"><mfrac><mn>1</mn><mn>2</mn></mfrac></mstyle><munder><mo>∑</mo><mi>k</mi></munder><mo stretchy="false" form="prefix">(</mo><msub><mtext mathvariant="normal">output</mtext><mi>k</mi></msub><mo>−</mo><msub><mtext mathvariant="normal">target</mtext><mi>k</mi></msub><msup><mo stretchy="false" form="postfix">)</mo><mn>2</mn></msup></mrow><annotation encoding="application/x-tex">
 L = \tfrac12 \sum_k (\text{output}_k - \text{target}_k)^2
 </annotation></semantics></math></p>
 <p>The target is one-hot: 1 for the correct digit and 0 everywhere
 else.</p>
-<p>Training means changing the weights so that
+<p>Training changes the weights so that
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>L</mi><annotation encoding="application/x-tex">L</annotation></semantics></math>
 goes down. The <strong>gradient</strong>
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>∂</mi><mi>L</mi><mi>/</mi><mi>∂</mi><mi>w</mi></mrow><annotation encoding="application/x-tex">\partial L / \partial w</annotation></semantics></math>
-answers one question: “if this weight goes up a little, how much does
-the loss change?” If the gradient is positive, raising the weight makes
-things worse, so we lower it, and the other way round. Each update takes
-a small step against the gradient:</p>
+is the rate at which the loss changes when the weight goes up a little:
+a positive gradient means the weight should go down, a negative one that
+it should go up. Each update therefore takes a small step against the
+gradient:</p>
 <p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>w</mi><mo>←</mo><mi>w</mi><mo>−</mo><mi>η</mi><mspace width="0.167em"></mspace><mfrac><mrow><mi>∂</mi><mi>L</mi></mrow><mrow><mi>∂</mi><mi>w</mi></mrow></mfrac></mrow><annotation encoding="application/x-tex">
 w \leftarrow w - \eta\,\frac{\partial L}{\partial w}
 </annotation></semantics></math></p>
@@ -318,10 +322,10 @@ w \leftarrow w - \eta\,\frac{\partial L}{\partial w}
 sets the step size. This is <strong>gradient descent</strong>.</p>
 <h3 id="backprop-the-chain-rule-layer-by-layer">Backprop: the chain
 rule, layer by layer</h3>
-<p>The output layer’s gradient is easy because it touches the loss
-directly. A hidden weight is harder: it changes a hidden unit, which
-changes the outputs, which change the loss. The <strong>chain
-rule</strong> says these effects multiply:</p>
+<p>An output weight affects the loss directly, so its gradient is easy.
+A hidden weight first changes a hidden unit, which changes the outputs,
+which change the loss. By the <strong>chain rule</strong>, the
+derivatives of these stages multiply:</p>
 <p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mfrac><mrow><mi>∂</mi><mi>L</mi></mrow><mrow><mi>∂</mi><msub><mi>w</mi><mtext mathvariant="normal">hidden</mtext></msub></mrow></mfrac><mo>=</mo><mfrac><mrow><mi>∂</mi><mi>L</mi></mrow><mrow><mi>∂</mi><mtext mathvariant="normal">output</mtext></mrow></mfrac><mo>⋅</mo><mfrac><mrow><mi>∂</mi><mtext mathvariant="normal">output</mtext></mrow><mrow><mi>∂</mi><mtext mathvariant="normal">hidden</mtext></mrow></mfrac><mo>⋅</mo><mfrac><mrow><mi>∂</mi><mtext mathvariant="normal">hidden</mtext></mrow><mrow><mi>∂</mi><msub><mi>w</mi><mtext mathvariant="normal">hidden</mtext></msub></mrow></mfrac></mrow><annotation encoding="application/x-tex">
 \frac{\partial L}{\partial w_{\text{hidden}}} =
 \frac{\partial L}{\partial \text{output}}\cdot
@@ -331,31 +335,31 @@ rule</strong> says these effects multiply:</p>
 <p>Backprop evaluates this product from the output end, one layer at a
 time. The middle factor,
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>∂</mi><mspace width="0.167em"></mspace><mtext mathvariant="normal">output</mtext><mi>/</mi><mi>∂</mi><mspace width="0.167em"></mspace><mtext mathvariant="normal">hidden</mtext></mrow><annotation encoding="application/x-tex">\partial\,\text{output}/\partial\,\text{hidden}</annotation></semantics></math>,
-is exactly the forward weight
+is the forward weight
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>W</mi><mn>1</mn></msub><annotation encoding="application/x-tex">W_1</annotation></semantics></math>,
 so the error travels back through
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msubsup><mi>W</mi><mn>1</mn><mi>⊤</mi></msubsup><annotation encoding="application/x-tex">W_1^\top</annotation></semantics></math>.
-That is the weight transport from point 3 above.</p>
-<p><code>mlp.py</code> writes all of this by hand in NumPy. After 150
-epochs it reaches <strong>96.94%</strong> test accuracy. This is our
-baseline.</p>
+This is the weight transport from point 3 of section 0.</p>
+<p><code>mlp.py</code> implements this by hand in NumPy. After 150
+epochs it reaches <strong>96.94%</strong> test accuracy, the baseline
+for the following sections.</p>
 <hr />
 <h2 id="continuous-predictive-coding-pc">2. Continuous predictive coding
 (PC)</h2>
-<h3 id="a-different-view-let-each-layer-predict">A different view: let
-each layer predict</h3>
-<p>PC does not compute gradients directly. Instead, each layer has a
-<strong>state</strong>
+<h3 id="each-layer-predicts-the-next">Each layer predicts the next</h3>
+<p>PC does not compute gradients directly. Instead, it treats each
+layer’s <strong>state</strong>
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>s</mi><mi>l</mi></msub><annotation encoding="application/x-tex">s_l</annotation></semantics></math>
-that is free to move, and each layer predicts the next:</p>
+as a variable that can be adjusted, and predicts each layer from the
+state of the layer before:</p>
 <p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>μ</mi><mi>l</mi></msub><mo>=</mo><mi>f</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>s</mi><mrow><mi>l</mi><mo>−</mo><mn>1</mn></mrow></msub><msub><mi>W</mi><mi>l</mi></msub><mo>+</mo><msub><mi>b</mi><mi>l</mi></msub><mo stretchy="false" form="postfix">)</mo><mo>,</mo><mspace width="2.0em"></mspace><msub><mi>e</mi><mi>l</mi></msub><mo>=</mo><msub><mi>s</mi><mi>l</mi></msub><mo>−</mo><msub><mi>μ</mi><mi>l</mi></msub></mrow><annotation encoding="application/x-tex">
 \mu_l = f(s_{l-1} W_l + b_l),\qquad e_l = s_l - \mu_l
 </annotation></semantics></math></p>
 <p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>μ</mi><mi>l</mi></msub><annotation encoding="application/x-tex">\mu_l</annotation></semantics></math>
-is what the layer below thinks this layer should look like, and
+is the previous layer’s prediction of this layer, and
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>e</mi><mi>l</mi></msub><annotation encoding="application/x-tex">e_l</annotation></semantics></math>
-is the <strong>prediction error</strong>. The sum of all squared errors
-is the <strong>energy</strong>:</p>
+is the <strong>prediction error</strong>. Half the sum of all squared
+errors is the <strong>energy</strong>:</p>
 <p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>E</mi><mo>=</mo><mstyle displaystyle="false"><mfrac><mn>1</mn><mn>2</mn></mfrac></mstyle><munder><mo>∑</mo><mi>l</mi></munder><mo stretchy="false" form="postfix">∥</mo><msub><mi>e</mi><mi>l</mi></msub><msup><mo stretchy="false" form="postfix">∥</mo><mn>2</mn></msup></mrow><annotation encoding="application/x-tex">
 E = \tfrac12 \sum_l \|e_l\|^2
 </annotation></semantics></math></p>
@@ -367,13 +371,13 @@ usual and use that as the starting state.</li>
 <li><strong>Clamp both ends</strong>: fix the input layer to the image
 and the output layer to the correct answer.</li>
 <li><strong>Relax the hidden states</strong>: with the weights fixed,
-move the hidden states downhill in energy for a few dozen steps. A
-hidden unit is pulled two ways: its own prediction error pulls it back
-to what the layer below predicted, and the next layer’s error pushes it
-towards whatever would make the next layer’s prediction right.</li>
-<li><strong>Update weights locally</strong>: once the states have
-settled, each layer updates its weights from <strong>its own</strong>
-error and <strong>its own</strong> input. No signal from far away is
+move the hidden states down the energy for a few dozen steps. The update
+has two terms: the layer’s own prediction error pulls the state back
+towards the previous layer’s prediction, and the next layer’s error
+pushes it in the direction that reduces that error.</li>
+<li><strong>Update weights locally</strong>: after relaxation, each
+layer updates its weights from <strong>its own</strong> error and
+<strong>its own</strong> input. No signal from other layers is
 needed.</li>
 </ol>
 <figure>
@@ -382,27 +386,25 @@ alt="PC energy and its similarity to backprop" />
 <figcaption aria-hidden="true">PC energy and its similarity to
 backprop</figcaption>
 </figure>
-<p><strong>Left</strong>: while the hidden states relax, the energy
-drops quickly and is nearly flat after about ten steps. The reference
-code uses 30.</p>
-<p><strong>Right</strong>: the direction of the PC weight update
-compared with the backprop gradient (cosine similarity; 1 means the same
-direction). After one or two relaxation steps the two are almost
-identical. At equilibrium the first layer is still at 0.99 and the
-second drops to about 0.91. So <strong>PC is not backprop, but it points
-in a very similar direction</strong> while using only local
-information.</p>
-<p><code>pc.py</code> is the reference implementation. From the same
-initial weights and 150 epochs it reaches <strong>93.89%</strong> test
-accuracy: a little below backprop’s 96.94%, but clearly learning.</p>
+<p><strong>Left</strong>: during relaxation the energy drops quickly and
+is nearly flat after about ten steps. The reference code uses 30.</p>
+<p><strong>Right</strong>: cosine similarity between the PC weight
+update and the backprop gradient (1 means the same direction). After one
+or two relaxation steps the two are almost identical. At equilibrium the
+first layer is still at 0.99 and the second is about 0.91. <strong>The
+PC update is not backprop, but it points in a very similar
+direction</strong>, using only local information.</p>
+<p><code>pc.py</code> implements this version. From the same initial
+weights and 150 epochs it reaches <strong>93.89%</strong> test accuracy,
+against 96.94% for backprop.</p>
 <hr />
 <h2 id="spikes-the-integrate-and-fire-if-neuron">3. Spikes: the
 integrate-and-fire (IF) neuron</h2>
-<p>Real neurons do not pass real numbers around; they send
-<strong>spikes</strong>. The membrane voltage builds up to a threshold,
-the neuron fires, and the voltage resets. We use the simplest such
-model, the <strong>integrate-and-fire</strong> (IF) neuron:</p>
-<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>u</mi><mi>t</mi></msub><mo>=</mo><msub><mi>v</mi><mi>t</mi></msub><mo>+</mo><msub><mi>q</mi><mi>t</mi></msub><mo>,</mo><mspace width="2.0em"></mspace><msub><mi>s</mi><mi>t</mi></msub><mo>=</mo><mn>𝟏</mn><mo stretchy="false" form="prefix">[</mo><msub><mi>u</mi><mi>t</mi></msub><mo>≥</mo><mn>1</mn><mo stretchy="false" form="postfix">]</mo><mo>,</mo><mspace width="2.0em"></mspace><msub><mi>v</mi><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>=</mo><msub><mi>u</mi><mi>t</mi></msub><mo>−</mo><msub><mi>s</mi><mi>t</mi></msub></mrow><annotation encoding="application/x-tex">
+<p>Biological neurons communicate with <strong>spikes</strong>: the
+membrane voltage builds up to a threshold, the neuron fires, and the
+voltage resets. We use the simplest such model, the
+<strong>integrate-and-fire</strong> (IF) neuron:</p>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>u</mi><mi>t</mi></msub><mo>=</mo><msub><mi>v</mi><mi>t</mi></msub><mo>+</mo><msub><mi>q</mi><mi>t</mi></msub><mo>,</mo><mspace width="2.0em"></mspace><msub><mi>s</mi><mi>t</mi></msub><mo>=</mo><mn mathvariant="bold">𝟏</mn><mo stretchy="false" form="prefix">[</mo><msub><mi>u</mi><mi>t</mi></msub><mo>≥</mo><mn>1</mn><mo stretchy="false" form="postfix">]</mo><mo>,</mo><mspace width="2.0em"></mspace><msub><mi>v</mi><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>=</mo><msub><mi>u</mi><mi>t</mi></msub><mo>−</mo><msub><mi>s</mi><mi>t</mi></msub></mrow><annotation encoding="application/x-tex">
 u_t = v_t + q_t,\qquad s_t = \mathbf 1[u_t \ge 1],\qquad v_{t+1} = u_t - s_t
 </annotation></semantics></math></p>
 <ul>
@@ -413,7 +415,7 @@ is the voltage after adding it, before any reset.</li>
 <li>When the voltage reaches the threshold 1, the neuron fires:
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>s</mi><mi>t</mi></msub><mo>=</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">s_t=1</annotation></semantics></math>.</li>
 <li>Firing <strong>subtracts 1</strong> instead of setting the voltage
-to zero. Leftover charge carries into the next step; this is a
+to zero, so leftover charge carries into the next step. This is a
 <strong>soft reset</strong>.</li>
 <li>There is no leak: without a spike, the voltage stays where it
 is.</li>
@@ -423,11 +425,11 @@ is.</li>
 <figcaption aria-hidden="true">One IF neuron</figcaption>
 </figure>
 <p><strong>Left</strong>: with 0.3125 of charge every step, the voltage
-climbs one step at a time, fires when it reaches 1 (red dots), loses 1
-and keeps climbing. <strong>Right</strong>: the number of spikes in 32
-steps is almost exactly charge × 32. So <strong>a spike count can stand
-for a number</strong>. This is called <strong>rate coding</strong>.</p>
-<h3 id="turning-an-image-into-spikes">Turning an image into spikes</h3>
+rises step by step, fires when it reaches 1 (red dots) and loses 1.
+<strong>Right</strong>: the number of spikes in 32 steps is close to
+charge × 32, so <strong>a spike count can represent a number</strong>.
+This is called <strong>rate coding</strong>.</p>
+<h3 id="input-encoding">Input encoding</h3>
 <p>The input layer has 64 IF neurons, one per pixel. Each step, each one
 receives
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0.5</mn><mo>×</mo></mrow><annotation encoding="application/x-tex">0.5\times</annotation></semantics></math>
@@ -439,14 +441,14 @@ step; black pixels never fire.</p>
 </figure>
 <p>The middle panel is a raster plot of the 64 pixels over 32 steps:
 each row is a pixel and each dot a spike. The right panel puts each
-pixel’s spike count back into the 8×8 grid, and it looks almost like the
+pixel’s spike count back into the 8×8 grid, which nearly reproduces the
 original image.</p>
 <hr />
 <h2 id="spikes-are-not-differentiable-the-surrogate-slope">4. Spikes are
 not differentiable: the surrogate slope</h2>
-<p>To learn, we need to know how much the result changes when a weight
-changes a little. But firing is a <strong>step</strong>: at a voltage of
-0.99 nothing happens, at 1 the neuron suddenly fires.</p>
+<p>Gradient learning needs to know how much the result changes when a
+weight changes a little. But firing is a <strong>step function</strong>:
+at a voltage of 0.99 the neuron does not fire, at 1 it does.</p>
 <figure>
 <img src="figures/surrogate.png"
 alt="Step function and surrogate slope" />
@@ -454,27 +456,26 @@ alt="Step function and surrogate slope" />
 slope</figcaption>
 </figure>
 <p><strong>Left</strong>: spike as a function of voltage. Its slope is 0
-everywhere except at 1, where it is infinite, so gradients are useless
-here.</p>
-<p>The fix is a <strong>surrogate slope</strong>, the same idea the
-spikingjelly tutorial is built around. <strong>The forward pass still
-uses the real, hard step</strong>, but learning pretends the slope is
-the smooth curve on the right:</p>
+everywhere except at the threshold, where it is infinite, so it cannot
+be used for gradients directly.</p>
+<p>The usual fix is a <strong>surrogate slope</strong>, which
+spikingjelly also uses. <strong>The forward pass still uses the real,
+hard step</strong>, while learning uses the smooth curve on the right as
+the slope:</p>
 <p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>g</mi><mo stretchy="false" form="prefix">(</mo><mi>u</mi><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mfrac><mn>0.5</mn><msup><mrow><mo stretchy="true" form="prefix">(</mo><mn>1</mn><mo>+</mo><mo stretchy="false" form="prefix">|</mo><mi>u</mi><mo>−</mo><mn>1</mn><mo stretchy="false" form="prefix">|</mo><mi>/</mi><mn>0.5</mn><mo stretchy="true" form="postfix">)</mo></mrow><mn>2</mn></msup></mfrac></mrow><annotation encoding="application/x-tex">
 g(u) = \frac{0.5}{\left(1 + |u-1|/0.5\right)^2}
 </annotation></semantics></math></p>
 <p>The closer the voltage is to threshold, the larger
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>g</mi><annotation encoding="application/x-tex">g</annotation></semantics></math>
-is. It means “this neuron almost fired (or almost did not), so a small
-change in its weights could well change the outcome”. Far from
-threshold,
+is, meaning a small weight change is more likely to change whether the
+neuron fires. Far from threshold,
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>g</mi><annotation encoding="application/x-tex">g</annotation></semantics></math>
-is small: a small weight change is unlikely to change anything.</p>
+is small.</p>
 <hr />
 <h2 id="adding-time-low-pass-traces-and-teacher-spikes">5. Adding time:
 low-pass traces and teacher spikes</h2>
-<p>Spikes come one at a time, so subtracting them directly gives a very
-jumpy signal. We pass each spike train through a <strong>low-pass
+<p>Spikes are discrete, so subtracting them directly gives a very jumpy
+signal. Each spike train is therefore passed through a <strong>low-pass
 filter</strong> to get a smoother <strong>trace</strong>:</p>
 <p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>z</mi><mi>t</mi></msub><mo>=</mo><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><mi>α</mi><mo stretchy="false" form="postfix">)</mo><mspace width="0.167em"></mspace><msub><mi>z</mi><mrow><mi>t</mi><mo>−</mo><mn>1</mn></mrow></msub><mo>+</mo><mi>α</mi><mspace width="0.167em"></mspace><msub><mi>s</mi><mi>t</mi></msub><mo>,</mo><mspace width="2.0em"></mspace><mi>α</mi><mo>=</mo><mn>1</mn><mo>−</mo><msup><mi>e</mi><mrow><mi>−</mi><mn>1</mn><mi>/</mi><mn>2</mn></mrow></msup><mo>≈</mo><mn>0.39</mn></mrow><annotation encoding="application/x-tex">
 z_t = (1-\alpha)\,z_{t-1} + \alpha\,s_t,\qquad \alpha = 1 - e^{-1/2} \approx 0.39
@@ -490,42 +491,43 @@ and the actual output:</p>
 <figcaption aria-hidden="true">Traces and the output error</figcaption>
 </figure>
 <p>The top two rows are the spikes and traces of the teacher and of one
-output neuron. The bottom row is the error: green means “too few spikes,
-push it up”; red means “too many spikes, push it down”.</p>
+output neuron. The bottom row is the error: green means too few spikes,
+red means too many.</p>
 <hr />
 <h2 id="the-causal-pc-snn">6. The causal PC-SNN</h2>
-<p>Now put PC and spikes together. One training batch is 64 images, and
-each runs for 32 time steps. At every step the network contains:</p>
+<p>The causal PC-SNN combines PC from section 2 with the spikes of
+sections 3–5. One training batch is 64 images, and each runs for 32 time
+steps. The diagram shows one time step:</p>
 <figure>
 <img src="figures/architecture.png" alt="Architecture" />
 <figcaption aria-hidden="true">Architecture</figcaption>
 </figure>
 <p><strong>Each layer is one column, and every column has the same three
-parts</strong>, just like PC in section 2:</p>
+parts</strong>, matching PC in section 2:</p>
 <ul>
-<li><strong>State</strong> (green triangle, bottom): what the layer is
-actually doing.</li>
+<li><strong>State</strong> (green triangle, bottom): the layer’s actual
+activity.</li>
 <li><strong>Prediction</strong> (blue triangle, top): the charge sent
-from the layer below (closer to the input) through the weights, i.e. how
-the layer below thinks this layer should fire. This is
+from the previous layer (closer to the input) through the weights. This
+is
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>μ</mi><annotation encoding="application/x-tex">\mu</annotation></semantics></math>
 from section 2.</li>
 <li><strong>Error</strong> (red circle, left): low-pass(state −
 prediction). The state reaches the error through an
 <strong>excitatory</strong> connection (ending in a dot) and the
 prediction through an <strong>inhibitory</strong> one (ending in a flat
-bar), so the two oppose each other.</li>
+bar).</li>
 </ul>
 <p>The diagram uses three kinds of connection: a dot is excitatory (a
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>+</mi><annotation encoding="application/x-tex">+</annotation></semantics></math>
 in the formula), a flat bar is inhibitory (a
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>−</mi><annotation encoding="application/x-tex">-</annotation></semantics></math>),
 and a plain arrowhead is a weight matrix whose entries can have either
-sign. The dots and bars describe <strong>the sign of a term in the
+sign. The dots and bars show <strong>the sign of a term in the
 equations</strong>, not cell types: the weight matrices contain both
 signs, so this model does not obey Dale’s law (all outgoing synapses of
 a neuron sharing one sign).</p>
-<p>Each triangle stands for a whole population of IF neurons. Layer by
+<p>Each triangle stands for a population of IF neurons. Layer by
 layer:</p>
 <table>
 <colgroup>
@@ -578,17 +580,17 @@ style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/M
 </tr>
 </tbody>
 </table>
-<p>Two things to notice. First, what travels up is always the
-<strong>state</strong>: the output layer reads
+<p>What travels up to the next layer is the <strong>state</strong>: the
+output layer reads
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>h</mi><mi>t</mi></msub><annotation encoding="application/x-tex">h_t</annotation></semantics></math>,
 not
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mover><mi>h</mi><mo accent="true">̂</mo></mover><mi>t</mi></msub><annotation encoding="application/x-tex">\hat h_t</annotation></semantics></math>.
-Second, the output layer’s prediction
+The output layer’s prediction
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mover><mi>y</mi><mo accent="true">̂</mo></mover><mi>t</mi></msub><annotation encoding="application/x-tex">\hat y_t</annotation></semantics></math>
-is the network’s ordinary output; during training its state is clamped
-to the teacher, so its error is “teacher − output”. Adding another
-hidden layer means <strong>inserting one more column exactly like layer
-1</strong>: blue, green and red.</p>
+is the network’s ordinary output; during training the output state is
+clamped to the teacher, so the output error is “teacher − output”.
+Adding another hidden layer means <strong>inserting one more column like
+layer 1</strong>: blue, green and red.</p>
 <ul>
 <li><p><strong>Learning</strong> (gold dashed arrows,
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="normal">Δ</mi><mi>W</mi></mrow><annotation encoding="application/x-tex">\Delta W</annotation></semantics></math>):
@@ -613,43 +615,43 @@ of the error that the weights affect directly.)</p></li>
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msubsup><mi>W</mi><mn>1</mn><mi>⊤</mi></msubsup><annotation encoding="application/x-tex">W_1^\top</annotation></semantics></math>,
 and the layer’s own hidden error, which pulls the state back towards the
 prediction through an inhibitory connection (factor 0.25). It is
-computed now and added to the hidden state’s charge <strong>on the next
-step</strong>:</p>
-<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>f</mi><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>=</mo><msub><mrow><mi>clip</mi><mo>&#8289;</mo></mrow><mrow><mo stretchy="false" form="prefix">[</mo><mi>−</mi><mn>0.5</mn><mo>,</mo><mspace width="0.167em"></mspace><mn>0.5</mn><mo stretchy="false" form="postfix">]</mo></mrow></msub><mspace width="-0.167em"></mspace><mrow><mo stretchy="true" form="prefix">(</mo><mn>8</mn><mspace width="0.167em"></mspace><mo stretchy="false" form="prefix">(</mo><msubsup><mi>e</mi><mi>t</mi><mi>y</mi></msubsup><mo>⊙</mo><msubsup><mi>g</mi><mi>t</mi><mi>y</mi></msubsup><mo stretchy="false" form="postfix">)</mo><mspace width="0.167em"></mspace><msubsup><mi>W</mi><mn>1</mn><mi>⊤</mi></msubsup><mo>−</mo><mn>0.25</mn><mspace width="0.167em"></mspace><msubsup><mi>e</mi><mi>t</mi><mi>h</mi></msubsup><mo stretchy="true" form="postfix">)</mo></mrow><mo>,</mo><mspace width="2.0em"></mspace><mrow><mtext mathvariant="normal">charge of </mtext><mspace width="0.333em"></mspace></mrow><msub><mi>h</mi><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>=</mo><msub><mi>a</mi><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub><msub><mi>W</mi><mn>0</mn></msub><mo>+</mo><msub><mi>b</mi><mn>0</mn></msub><mo>+</mo><msub><mi>f</mi><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub></mrow><annotation encoding="application/x-tex">
+computed on this step and added to the hidden state’s charge <strong>on
+the next step</strong>:</p>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>f</mi><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>=</mo><msub><mrow><mi mathvariant="normal">clip</mi><mo>&#8289;</mo></mrow><mrow><mo stretchy="false" form="prefix">[</mo><mi>−</mi><mn>0.5</mn><mo>,</mo><mspace width="0.167em"></mspace><mn>0.5</mn><mo stretchy="false" form="postfix">]</mo></mrow></msub><mspace width="-0.167em"></mspace><mrow><mo stretchy="true" form="prefix">(</mo><mn>8</mn><mspace width="0.167em"></mspace><mo stretchy="false" form="prefix">(</mo><msubsup><mi>e</mi><mi>t</mi><mi>y</mi></msubsup><mo>⊙</mo><msubsup><mi>g</mi><mi>t</mi><mi>y</mi></msubsup><mo stretchy="false" form="postfix">)</mo><mspace width="0.167em"></mspace><msubsup><mi>W</mi><mn>1</mn><mi>⊤</mi></msubsup><mo>−</mo><mn>0.25</mn><mspace width="0.167em"></mspace><msubsup><mi>e</mi><mi>t</mi><mi>h</mi></msubsup><mo stretchy="true" form="postfix">)</mo></mrow><mo>,</mo><mspace width="2.0em"></mspace><mrow><mtext mathvariant="normal">charge of </mtext><mspace width="0.333em"></mspace></mrow><msub><mi>h</mi><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>=</mo><msub><mi>a</mi><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub><msub><mi>W</mi><mn>0</mn></msub><mo>+</mo><msub><mi>b</mi><mn>0</mn></msub><mo>+</mo><msub><mi>f</mi><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub></mrow><annotation encoding="application/x-tex">
 f_{t+1} = \operatorname{clip}_{[-0.5,\,0.5]}\!\left(8\,(e^y_t \odot g^y_t)\,W_1^\top - 0.25\,e^h_t\right),
 \qquad
 \text{charge of } h_{t+1} = a_{t+1} W_0 + b_0 + f_{t+1}
 </annotation></semantics></math></p>
-<p>In words: the output error times the output neurons’ surrogate slope
+<p>The output error times the output neurons’ surrogate slope
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msubsup><mi>g</mi><mi>t</mi><mi>y</mi></msubsup><annotation encoding="application/x-tex">g^y_t</annotation></semantics></math>
 goes back through
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msubsup><mi>W</mi><mn>1</mn><mi>⊤</mi></msubsup><annotation encoding="application/x-tex">W_1^\top</annotation></semantics></math>
 to the hidden layer, is multiplied by 8, has 0.25 × the hidden error
-subtracted (pulling the hidden state back towards the prediction a
-little), and is clipped to ±0.5. There is no feedback on the first step,
+subtracted, and is clipped to ±0.5. There is no feedback on the first
+step,
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>f</mi><mn>0</mn></msub><mo>=</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">f_0 = 0</annotation></semantics></math>.
-So the only difference between
+So the charges of
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>h</mi><mi>t</mi></msub><annotation encoding="application/x-tex">h_t</annotation></semantics></math>
 and
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mover><mi>h</mi><mo accent="true">̂</mo></mover><mi>t</mi></msub><annotation encoding="application/x-tex">\hat h_t</annotation></semantics></math>
-is this one term
+differ only by
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>f</mi><mi>t</mi></msub><annotation encoding="application/x-tex">f_t</annotation></semantics></math>,
 and the hidden error
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msubsup><mi>e</mi><mi>t</mi><mi>h</mi></msubsup><annotation encoding="application/x-tex">e^h_t</annotation></semantics></math>
-measures how far the feedback has pushed the hidden layer.</p></li>
+measures how far the feedback has moved the hidden layer away from the
+prediction.</p></li>
 </ul>
-<p>Map this back onto section 2: the hidden prediction plays the role of
-PC’s
+<p>Compared with section 2: the hidden prediction corresponds to PC’s
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>μ</mi><annotation encoding="application/x-tex">\mu</annotation></semantics></math>,
-and the hidden representation is the state
+and the hidden representation to the state
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>s</mi><annotation encoding="application/x-tex">s</annotation></semantics></math>
-that the next layer’s error pushes around; their difference is the
-prediction error
+that the next layer’s error moves; their difference is the prediction
+error
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>e</mi><annotation encoding="application/x-tex">e</annotation></semantics></math>.
-The difference is that continuous PC freezes time and relaxes to
-equilibrium, while this network <strong>runs forward one step at a time,
-and feedback only affects the future</strong>. It never goes back to
-change spikes that were already sent. That is what <em>causal</em> means
+The difference is that continuous PC relaxes to equilibrium at a fixed
+point in time, while this network <strong>computes forward one step at a
+time, and feedback only affects later steps</strong>. Spikes that were
+already sent are never changed. That is what <em>causal</em> means
 here.</p>
 <h3 id="at-inference-one-feed-forward-chain-is-left">At inference, one
 feed-forward chain is left</h3>
@@ -657,19 +659,18 @@ feed-forward chain is left</h3>
 <img src="figures/inference.png" alt="Inference architecture" />
 <figcaption aria-hidden="true">Inference architecture</figcaption>
 </figure>
-<p>Once training is done and the network is used to read digits, the
-teacher, the feedback and learning are all switched off; the figure
-draws those parts as dashed grey. With no feedback,
+<p>At inference the teacher, the feedback and learning are all switched
+off; the figure draws those parts as dashed grey. With no feedback,
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>f</mi><mi>t</mi></msub><mo>=</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">f_t = 0</annotation></semantics></math>,
-so the hidden state receives exactly the same charge as the prediction,
-the two hidden IF populations fire identically, and only one of them
-needs to run. What is left is an ordinary feed-forward spiking network:
-64 input IF → 32 hidden IF → 10 output IF. After 32 steps, the output
-that fired most is the answer; ties go to the smaller index.</p>
-<p>In other words, the extra parts PC adds (error units, feedback, a
-second hidden population) are <strong>needed only for learning</strong>.
-A trained network can run as a plain feed-forward SNN on any hardware
-that supports this kind of IF neuron.</p>
+so the hidden state receives the same charge as the prediction, the two
+hidden IF populations fire identically, and only one of them needs to
+run. What remains is an ordinary feed-forward spiking network: 64 input
+IF → 32 hidden IF → 10 output IF. After 32 steps, the output that fired
+most is the answer; ties go to the smaller index.</p>
+<p>The error units, the feedback and the second hidden population are
+<strong>needed only for learning</strong>. A trained network can run as
+a plain feed-forward SNN on any hardware that supports this kind of IF
+neuron.</p>
 <figure>
 <img src="figures/rasters_untrained.png"
 alt="One sample before training" />
@@ -677,20 +678,19 @@ alt="One sample before training" />
 </figure>
 <p>This is one sample (a 3) <strong>before training</strong>. Red
 circles in the top right mark where the representation differs from the
-prediction, that is, where feedback has pushed the hidden layer away
-from what the input alone would give. Bottom left are the output spikes:
-the correct class 3 fires only a little, while classes 4 and 6 fire a
-lot. Bottom right shows the errors: class 3’s error stays positive (fire
-more) and class 4’s negative (fire less).</p>
+prediction, that is, the effect of the feedback. Bottom left are the
+output spikes: the correct class 3 fires little, while classes 4 and 6
+fire more. Bottom right shows the errors: class 3’s error stays positive
+(should fire more) and class 4’s negative (should fire less).</p>
 <hr />
-<h2 id="eligibility-how-a-synapse-knows-if-it-helped">7. Eligibility:
-how a synapse knows if it helped</h2>
-<p>The surrogate slope from section 4 only says whether, at this step, a
-small change in voltage would change the spike. But an IF neuron’s
-voltage <strong>accumulates</strong>: charge sent through a synapse at
-step 5 may only make the neuron fire at step 9. So each synapse
-remembers how much its weight has moved the membrane voltage so far.
-That memory is its <strong>eligibility</strong>.</p>
+<h2 id="eligibility-a-synapses-accumulated-effect">7. Eligibility: a
+synapse’s accumulated effect</h2>
+<p>The surrogate slope from section 4 only describes whether a change in
+voltage at this step would change the spike. But an IF neuron’s voltage
+<strong>accumulates</strong>: charge sent through a synapse at step 5
+may only cause a spike at step 9. Each synapse therefore keeps track of
+how much its weight has moved the membrane voltage so far. This quantity
+is its <strong>eligibility</strong>.</p>
 <p>For each synapse
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>i</mi><mo>→</mo><mi>j</mi></mrow><annotation encoding="application/x-tex">i\to j</annotation></semantics></math>,
 every step does three things (derived in <a
@@ -703,16 +703,16 @@ where
 is the weight’s earlier effect on the voltage and
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>a</mi><mi>i</mi></msub><annotation encoding="application/x-tex">a_i</annotation></semantics></math>
 is whether the presynaptic neuron fired this step.</li>
-<li><strong>Turn it into an effect on firing</strong>:
+<li><strong>Convert it to an effect on firing</strong>:
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>k</mi><mo>=</mo><mi>g</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>u</mi><mi>j</mi></msub><mo stretchy="false" form="postfix">)</mo><mspace width="0.167em"></mspace><mi>d</mi></mrow><annotation encoding="application/x-tex">k = g(u_j)\,d</annotation></semantics></math>,
 using the surrogate slope.</li>
 <li><strong>Reset</strong>:
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>p</mi><mo>←</mo><mi>d</mi><mo>−</mo><mi>k</mi></mrow><annotation encoding="application/x-tex">p \leftarrow d - k</annotation></semantics></math>.
 A spike subtracts the threshold, so the weight’s effect on the voltage
-also loses the part that the spike took away.</li>
+also loses the part that the spike removed.</li>
 </ol>
 <p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math>
-is then low-passed exactly like the errors, giving the eligibility trace
+is then low-passed like the errors, giving the eligibility trace
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>λ</mi><annotation encoding="application/x-tex">\lambda</annotation></semantics></math>.
 The weight’s gradient is the sum over steps of
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mspace width="0.167em"></mspace><mtext mathvariant="normal">error</mtext><mo>×</mo><mi>λ</mi></mrow><annotation encoding="application/x-tex">-\,\text{error}\times\lambda</annotation></semantics></math>.</p>
@@ -735,17 +735,17 @@ reset. The eligibility
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>λ</mi><annotation encoding="application/x-tex">\lambda</annotation></semantics></math>
 rises clearly only when the slope is large.</li>
 <li><strong>Row 4</strong>: each step’s contribution to the gradient.
-Green means this step wants a <strong>larger</strong> weight: class 3
-fires too little and this synapse could make it fire more. Red means a
-<strong>smaller</strong> weight: the output is already firing more than
-the teacher.</li>
+Green means this step <strong>increases</strong> the weight: class 3
+fires too little and this synapse can make it fire more. Red means it
+<strong>decreases</strong> the weight: the output already fires more
+than the teacher.</li>
 </ul>
 <p>Summing all 32 steps and dividing by (samples × 32) gives this
-batch’s update for this weight. Note that everything <strong>runs
-forward only</strong>: each step adds its share and moves on. Nothing
-needs to store the whole history and replay it backwards.</p>
+batch’s gradient for this weight. The computation <strong>runs forward
+in time only</strong>: each step’s result is added as it comes, and no
+history needs to be stored and replayed backwards.</p>
 <hr />
-<h2 id="what-it-learns">8. What it learns</h2>
+<h2 id="training-results">8. Training results</h2>
 <p>Seed 42, learning rate 1.0, batches of 64, 60 epochs:</p>
 <figure>
 <img src="figures/learning_curves.png" alt="Learning curves" />
@@ -762,9 +762,9 @@ alt="The same sample after training" />
 <figcaption aria-hidden="true">The same sample after
 training</figcaption>
 </figure>
-<p>After training, the same sample looks very different: almost only
-class 3 fires, and close to the teacher’s spike times. Other classes
-appear once or twice at most.</p>
+<p>The same sample after training: almost only class 3 fires in the
+output layer, close to the teacher’s spike times. Other classes fire
+once or twice at most.</p>
 <figure>
 <img src="figures/confusion.png"
 alt="Confusion matrix and output spikes" />
@@ -772,27 +772,27 @@ alt="Confusion matrix and output spikes" />
 spikes</figcaption>
 </figure>
 <p><strong>Left</strong>: the confusion matrix on the 360 validation
-images; the diagonal is correct. The most common mistake is an 8 read as
-a 4 or a 0. <strong>Right</strong>: for one image of each digit, how
-many spikes each of the 10 output neurons fired; the darkest cell is the
-network’s answer.</p>
+images; the diagonal is correct. The most common error is an 8
+classified as a 4 or a 0. <strong>Right</strong>: for one image of each
+digit, the spike count of each of the 10 output neurons; the darkest
+cell is the network’s answer.</p>
 <figure>
 <img src="figures/receptive_fields.png" alt="First-layer weights" />
 <figcaption aria-hidden="true">First-layer weights</figcaption>
 </figure>
-<p>These are the input weights of the 16 hidden units that changed most,
-laid out as 8×8 images. Row one is the random initialisation, row two
-after training, row three the difference. The third row shows
-stroke-like patterns: these hidden units have become sensitive to light
-or dark at particular positions.</p>
+<p>The input weights of the 16 hidden units that changed most, laid out
+as 8×8 images. Row one is the random initialisation, row two after
+training, row three the difference. The differences form stroke-like
+patterns: these hidden units have become sensitive to light or dark at
+particular positions.</p>
 <hr />
 <h2 id="removing-weight-transport">9. Removing weight transport</h2>
-<p>Section 0 said that the least brain-like part of backprop is sending
-errors back through the transpose of the forward weights. Our feedback
-also uses
+<p>Section 0 noted that backprop needs the transpose of the forward
+weights to send errors back. Our feedback also uses
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msubsup><mi>W</mi><mn>1</mn><mi>⊤</mi></msubsup><annotation encoding="application/x-tex">W_1^\top</annotation></semantics></math>,
-so we can ask directly: <strong>what if the feedback path does not know
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>W</mi><mn>1</mn></msub><annotation encoding="application/x-tex">W_1</annotation></semantics></math>?</strong></p>
+so we can test directly whether the network still learns when the
+feedback path does not use
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>W</mi><mn>1</mn></msub><annotation encoding="application/x-tex">W_1</annotation></semantics></math>.</p>
 <p><code>causal_pc.py</code> has three feedback modes
 (<code>--feedback-mode</code>). They replace only the
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msubsup><mi>W</mi><mn>1</mn><mi>⊤</mi></msubsup><annotation encoding="application/x-tex">W_1^\top</annotation></semantics></math>
@@ -841,31 +841,32 @@ matched only in size</td>
 </tbody>
 </table>
 <p>In the learning curves of section 8, frozen sits almost on top of
-tied. Random learns much more slowly at first but reaches 91.4% by epoch
-60. So on this small network, <strong>the feedback path does not need
-exact knowledge of the forward weights to learn</strong>. This agrees
-with work such as feedback alignment, though we only ran one seed on one
-small network and cannot generalise from it.</p>
+tied. Random learns much more slowly at first and reaches 91.4% by epoch
+60. On this small network, <strong>the feedback path does not need exact
+forward weights to learn</strong>, in line with work such as feedback
+alignment. This is one seed on one small network, though, and does not
+generalise on its own.</p>
 <hr />
 <h2 id="the-contest-where-the-time-goes">10. The contest: where the time
 goes</h2>
 <p>The <a href="contest.md">contest</a> asks you to start from the same
 initial weights, train for 100 epochs with <strong>exactly the same
-rule</strong>, and be as fast as possible. After this tutorial you
-should be able to see where the reference spends its time:</p>
+rule</strong>, and finish as fast as possible. The reference spends its
+time mainly in these places:</p>
 <ul>
-<li><strong>Eligibility dominates.</strong> Every step, every sample and
-every synapse updates
+<li><strong>Eligibility dominates the computation.</strong> Every step,
+every sample and every synapse updates
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>p</mi><annotation encoding="application/x-tex">p</annotation></semantics></math>
 and
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>λ</mi><annotation encoding="application/x-tex">\lambda</annotation></semantics></math>.
 The first layer alone is 64 samples × 65 inputs (bias included) × 32
 hidden units, about 130,000 numbers, each touched several times per
 step, times 32 steps, 17 batches per epoch and 100 epochs.</li>
-<li><strong>Some things never change.</strong> Ask yourself: does
-encoding the same image into spikes ever give a different result?</li>
+<li><strong>Some results never change.</strong> The input spikes depend
+only on the image, not on the weights. The rules allow reusing values
+computed within one run, but not saving them across runs.</li>
 <li><strong>Python loops are slow.</strong> The reference keeps the time
-loop in Python so that it reads clearly.</li>
+loop in Python for readability.</li>
 <li><strong>Memory layout matters.</strong> The same computation can
 differ in speed several times over depending on how the data is laid
 out.</li>
@@ -897,8 +898,8 @@ by layer, to get each weight’s gradient</td>
 <tr>
 <td style="text-align: left;">gradient</td>
 <td style="text-align: left;">梯度</td>
-<td style="text-align: left;">How much the loss changes when a weight
-goes up a little</td>
+<td style="text-align: left;">The rate at which the loss changes when a
+weight goes up a little</td>
 </tr>
 <tr>
 <td style="text-align: left;">predictive coding (PC)</td>
@@ -914,7 +915,8 @@ activity and learns from the prediction error</td>
 <tr>
 <td style="text-align: left;">energy</td>
 <td style="text-align: left;">能量</td>
-<td style="text-align: left;">Sum of all squared prediction errors</td>
+<td style="text-align: left;">Half the sum of all squared prediction
+errors</td>
 </tr>
 <tr>
 <td style="text-align: left;">integrate-and-fire (IF) neuron</td>
@@ -949,8 +951,8 @@ filtering</td>
 <tr>
 <td style="text-align: left;">eligibility trace</td>
 <td style="text-align: left;">eligibility</td>
-<td style="text-align: left;">What each synapse remembers about how much
-its weight affects the output</td>
+<td style="text-align: left;">The accumulated effect of a synapse’s
+weight on the postsynaptic neuron’s firing</td>
 </tr>
 <tr>
 <td style="text-align: left;">weight transport</td>

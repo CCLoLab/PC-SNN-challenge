@@ -2,10 +2,13 @@
 <html xmlns="http://www.w3.org/1999/xhtml" lang="zh-Hant" xml:lang="zh-Hant">
 <head>
   <meta charset="utf-8" />
-  <meta name="generator" content="pandoc" />
+  <meta name="generator" content="pandoc 3.11" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
   <title>因果 PC-SNN 圖解教學</title>
   <style>
+    /* Default styles provided by pandoc.
+    ** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+    */
     html {
       font-family: "Segoe UI", "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", "Noto Sans CJK TC", "Source Han Sans TC", sans-serif;
       color: #1a1a1a;
@@ -39,7 +42,6 @@
       body {
         background-color: transparent;
         color: black;
-        font-size: 12pt;
       }
       p, h2, h3 {
         orphans: 3;
@@ -89,6 +91,7 @@
       color: #606060;
     }
     code {
+      white-space: pre-wrap;
       font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
       font-size: 85%;
       margin: 0;
@@ -152,10 +155,13 @@
     #TOC a:not(:hover) {
       text-decoration: none;
     }
-    code{white-space: pre-wrap;}
     span.smallcaps{font-variant: small-caps;}
-    div.columns{display: flex; gap: min(4vw, 1.5em);}
-    div.column{flex: auto; overflow-x: auto;}
+    div.columns{display: flex; gap: 1.5em;}
+    div.column{flex: auto;}
+    @media screen {
+    div.columns{gap: min(4vw, 1.5em);}
+    div.column{overflow-x: auto;}
+    }
     div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
     /* The extra [class] is a hack that increases specificity enough to
        override a similar rule in reveal.js */
@@ -171,40 +177,36 @@
 <body>
 <nav id="TOC" role="doc-toc">
 <ul>
-<li><a href="#從反向傳播到因果-pc-snn一步一步的教學"
-id="toc-從反向傳播到因果-pc-snn一步一步的教學">從反向傳播到因果
-PC-SNN：一步一步的教學</a>
+<li><a href="#從反向傳播到因果-pc-snn"
+id="toc-從反向傳播到因果-pc-snn">從反向傳播到因果 PC-SNN</a>
 <ul>
-<li><a href="#為什麼要大費周章" id="toc-為什麼要大費周章">0.
-為什麼要大費周章？</a></li>
-<li><a href="#起點普通的神經網路和反向傳播"
-id="toc-起點普通的神經網路和反向傳播">1.
-起點：普通的神經網路和反向傳播</a>
+<li><a href="#動機反向傳播的三個問題" id="toc-動機反向傳播的三個問題">0.
+動機：反向傳播的三個問題</a></li>
+<li><a href="#普通的神經網路與反向傳播"
+id="toc-普通的神經網路與反向傳播">1. 普通的神經網路與反向傳播</a>
 <ul>
-<li><a href="#網路怎麼算出答案"
-id="toc-網路怎麼算出答案">網路怎麼算出答案</a></li>
-<li><a href="#什麼是梯度" id="toc-什麼是梯度">什麼是「梯度」</a></li>
+<li><a href="#前向計算" id="toc-前向計算">前向計算</a></li>
+<li><a href="#梯度" id="toc-梯度">梯度</a></li>
 <li><a href="#反向傳播用連鎖律算梯度"
 id="toc-反向傳播用連鎖律算梯度">反向傳播：用連鎖律算梯度</a></li>
 </ul></li>
 <li><a href="#連續型預測編碼pc" id="toc-連續型預測編碼pc">2.
 連續型預測編碼（PC）</a>
 <ul>
-<li><a href="#換個角度讓每一層去預測"
-id="toc-換個角度讓每一層去預測">換個角度：讓每一層去「預測」</a></li>
+<li><a href="#每一層預測下一層"
+id="toc-每一層預測下一層">每一層預測下一層</a></li>
 <li><a href="#訓練一批資料的四個步驟"
 id="toc-訓練一批資料的四個步驟">訓練一批資料的四個步驟</a></li>
 </ul></li>
-<li><a href="#換成脈衝積分放電if神經元"
-id="toc-換成脈衝積分放電if神經元">3. 換成脈衝：積分放電（IF）神經元</a>
+<li><a href="#脈衝積分放電if神經元" id="toc-脈衝積分放電if神經元">3.
+脈衝：積分放電（IF）神經元</a>
 <ul>
-<li><a href="#圖片怎麼變成脈衝"
-id="toc-圖片怎麼變成脈衝">圖片怎麼變成脈衝</a></li>
+<li><a href="#輸入編碼" id="toc-輸入編碼">輸入編碼</a></li>
 </ul></li>
 <li><a href="#脈衝不可微surrogate-斜率"
 id="toc-脈衝不可微surrogate-斜率">4. 脈衝不可微：surrogate 斜率</a></li>
-<li><a href="#把時間放進來低通-trace-與教師脈衝"
-id="toc-把時間放進來低通-trace-與教師脈衝">5. 把時間放進來：低通 trace
+<li><a href="#加入時間低通-trace-與教師脈衝"
+id="toc-加入時間低通-trace-與教師脈衝">5. 加入時間：低通 trace
 與教師脈衝</a></li>
 <li><a href="#因果-pc-snn-的架構" id="toc-因果-pc-snn-的架構">6. 因果
 PC-SNN 的架構</a>
@@ -212,11 +214,10 @@ PC-SNN 的架構</a>
 <li><a href="#推論時只剩一條前饋鏈"
 id="toc-推論時只剩一條前饋鏈">推論時只剩一條前饋鏈</a></li>
 </ul></li>
-<li><a href="#eligibility一條突觸怎麼知道自己有沒有功勞"
-id="toc-eligibility一條突觸怎麼知道自己有沒有功勞">7.
-Eligibility：一條突觸怎麼知道自己有沒有功勞</a></li>
-<li><a href="#它學會了什麼" id="toc-它學會了什麼">8.
-它學會了什麼</a></li>
+<li><a href="#eligibility突觸對放電的累積影響"
+id="toc-eligibility突觸對放電的累積影響">7.
+Eligibility：突觸對放電的累積影響</a></li>
+<li><a href="#訓練結果" id="toc-訓練結果">8. 訓練結果</a></li>
 <li><a href="#拆掉-weight-transport" id="toc-拆掉-weight-transport">9.
 拆掉 weight transport</a></li>
 <li><a href="#比賽哪裡可以加速" id="toc-比賽哪裡可以加速">10.
@@ -226,126 +227,119 @@ id="toc-附錄名詞對照">附錄：名詞對照</a></li>
 </ul></li>
 </ul>
 </nav>
-<h1 id="從反向傳播到因果-pc-snn一步一步的教學">從反向傳播到因果
-PC-SNN：一步一步的教學</h1>
+<h1 id="從反向傳播到因果-pc-snn">從反向傳播到因果 PC-SNN</h1>
 <p><a href="tutorial.en.html">English version</a> ・ <a
 href="causal_pc_math.html">嚴格的數學推導</a> ・ <a
 href="contest.md">比賽規則</a></p>
-<p>這份教學從大家都看過的神經網路出發，一步一步加上「預測誤差」、「脈衝」和「時間」，最後走到比賽用的因果
-PC-SNN。不需要先懂反向傳播，第 1 節會從「梯度」講起。每張圖都是用 <a
+<p>本教學從普通的前饋網路開始，依序加入預測誤差、脈衝和時間，最後得到比賽用的因果
+PC-SNN。第 1 節從梯度講起，不需要先懂反向傳播。圖都由 <a
 href="../make_figures.py"><code>make_figures.py</code></a>
-從真正的程式和資料算出來的，程式改了，圖重跑一次就會跟著更新。</p>
-<p>整份教學用的都是同一份資料：sklearn 的 <code>digits</code>，1,797 張
-8×8 的手寫數字，每個像素的亮度在 0 到 1 之間。任務是看圖認出 0 到
-9。</p>
+以實際的程式和資料產生，程式改了，重跑一次即可更新。</p>
+<p>資料一律是 sklearn 的 <code>digits</code>：1,797 張 8×8
+的手寫數字，像素亮度在 0 到 1 之間，任務是分類 0 到 9。</p>
 <hr />
-<h2 id="為什麼要大費周章">0. 為什麼要大費周章？</h2>
-<p>現在幾乎所有神經網路都用<strong>反向傳播</strong>（backpropagation，簡稱
-BP）學習。它很有效，但如果把它當成「大腦怎麼學習」的模型，有三個地方說不太通：</p>
+<h2 id="動機反向傳播的三個問題">0. 動機：反向傳播的三個問題</h2>
+<p>現在的神經網路幾乎都用<strong>反向傳播</strong>（backpropagation，簡稱
+BP）學習。BP 很有效，但作為大腦學習的模型，有三個地方難以對應：</p>
 <ol type="1">
-<li><strong>要沿著時間倒著走。</strong> BP
-先把整段計算從頭跑到尾，再從尾巴把誤差一路傳回開頭。大腦裡的神經元沒有一個「倒帶」的時刻。</li>
-<li><strong>需要遠方的資訊。</strong>
-一條突觸要更新，得知道遠在輸出端的誤差經過層層轉換後是多少，而不只是它兩端神經元知道的事。</li>
-<li><strong>反向路徑要知道前向的權重。</strong>
-誤差往回傳時，要乘上前向權重的轉置。這叫做 <strong>weight transport
-問題</strong>：回傳誤差的那條路，怎麼會剛好知道前向那條路的權重？</li>
+<li><strong>要在時間上倒著算。</strong> BP
+先把整段計算跑完，再把誤差從輸出端傳回輸入端。神經元沒有對應的倒帶階段。</li>
+<li><strong>更新需要非局部的資訊。</strong>
+一條突觸的更新取決於輸出誤差經過中間各層轉換後的值，而不只是突觸兩端神經元的活動。</li>
+<li><strong>反向路徑要用前向的權重。</strong>
+誤差回傳時要乘上前向權重的轉置，所以反向路徑必須知道前向權重的值。這稱為
+<strong>weight transport 問題</strong>。</li>
 </ol>
 <p><strong>預測編碼</strong>（predictive coding，簡稱
-PC）是對這三點的一種回應：每一層都試著<strong>預測</strong>自己會收到的活動，學習只用「預測錯了多少」這種<strong>局部</strong>訊號。這份教學的最終目標，就是看懂一個<strong>用脈衝、一步一步往前跑、不倒帶</strong>的
-PC 網路是怎麼學會認數字的。</p>
+PC）是針對這些問題的一類模型：每一層預測自己會收到的活動，學習只用局部的預測誤差。本教學的目標模型是一個以脈衝運作、只沿時間往前計算的
+PC 網路。</p>
 <hr />
-<h2 id="起點普通的神經網路和反向傳播">1.
-起點：普通的神經網路和反向傳播</h2>
-<h3 id="網路怎麼算出答案">網路怎麼算出答案</h3>
+<h2 id="普通的神經網路與反向傳播">1. 普通的神經網路與反向傳播</h2>
+<h3 id="前向計算">前向計算</h3>
 <p>網路的結構是 <code>64 → 32 → 10</code>：64 個像素、32 個隱藏單元、10
-個輸出（每個數字一個）。每一層做的事一樣：</p>
+個輸出（每個數字一個）。每一層的計算相同：</p>
 <p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>z</mi><mo>=</mo><msub><mi>a</mi><mtext mathvariant="normal">前一層</mtext></msub><mi>W</mi><mo>+</mo><mi>b</mi><mo>,</mo><mspace width="2.0em"></mspace><mi>a</mi><mo>=</mo><mi>f</mi><mo stretchy="false" form="prefix">(</mo><mi>z</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">
 z = a_{\text{前一層}} W + b,\qquad a = f(z)
 </annotation></semantics></math></p>
 <p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>W</mi><annotation encoding="application/x-tex">W</annotation></semantics></math>
 是權重矩陣，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>b</mi><annotation encoding="application/x-tex">b</annotation></semantics></math>
 是偏差（bias），<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>f</mi><annotation encoding="application/x-tex">f</annotation></semantics></math>
-是激活函數。隱藏層用 ReLU，也就是
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>f</mi><mo stretchy="false" form="prefix">(</mo><mi>z</mi><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mrow><mi>max</mi><mo>&#8289;</mo></mrow><mo stretchy="false" form="prefix">(</mo><mn>0</mn><mo>,</mo><mi>z</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">f(z)=\max(0,z)</annotation></semantics></math>；輸出層不加激活。最後哪個輸出最大，就猜哪個數字。</p>
-<h3 id="什麼是梯度">什麼是「梯度」</h3>
-<p>我們用一個數字衡量網路錯得多離譜，叫做
-<strong>loss</strong>。這裡用平方誤差：</p>
+是激活函數。隱藏層用 ReLU，即
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>f</mi><mo stretchy="false" form="prefix">(</mo><mi>z</mi><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mrow><mi mathvariant="normal">max</mi><mo>&#8289;</mo></mrow><mo stretchy="false" form="prefix">(</mo><mn>0</mn><mo>,</mo><mi>z</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">f(z)=\max(0,z)</annotation></semantics></math>；輸出層不加激活。分類結果取最大的輸出。</p>
+<h3 id="梯度">梯度</h3>
+<p><strong>loss</strong> 衡量輸出和目標的差距，這裡用平方誤差：</p>
 <p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>L</mi><mo>=</mo><mstyle displaystyle="false"><mfrac><mn>1</mn><mn>2</mn></mfrac></mstyle><munder><mo>∑</mo><mi>k</mi></munder><mo stretchy="false" form="prefix">(</mo><msub><mtext mathvariant="normal">輸出</mtext><mi>k</mi></msub><mo>−</mo><msub><mtext mathvariant="normal">目標</mtext><mi>k</mi></msub><msup><mo stretchy="false" form="postfix">)</mo><mn>2</mn></msup></mrow><annotation encoding="application/x-tex">
 L = \tfrac12 \sum_k (\text{輸出}_k - \text{目標}_k)^2
 </annotation></semantics></math></p>
 <p>目標是 one-hot：正確數字那一格是 1，其他是 0。</p>
-<p>訓練就是調整權重，讓
+<p>訓練是調整權重使
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>L</mi><annotation encoding="application/x-tex">L</annotation></semantics></math>
 變小。<strong>梯度</strong>
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>∂</mi><mi>L</mi><mi>/</mi><mi>∂</mi><mi>w</mi></mrow><annotation encoding="application/x-tex">\partial L / \partial w</annotation></semantics></math>
-回答的問題是：「這個權重增加一點點，loss
-會變多少？」如果梯度是正的，權重增加會讓 loss
-變大，所以要把權重調小；反之則調大。每次都往梯度的反方向走一小步：</p>
+是權重增加一點點時 loss
+的變化率：梯度為正就把權重調小，為負就調大。也就是每次沿梯度的反方向更新：</p>
 <p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>w</mi><mo>←</mo><mi>w</mi><mo>−</mo><mi>η</mi><mspace width="0.167em"></mspace><mfrac><mrow><mi>∂</mi><mi>L</mi></mrow><mrow><mi>∂</mi><mi>w</mi></mrow></mfrac></mrow><annotation encoding="application/x-tex">
 w \leftarrow w - \eta\,\frac{\partial L}{\partial w}
 </annotation></semantics></math></p>
 <p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>η</mi><annotation encoding="application/x-tex">\eta</annotation></semantics></math>
-是學習率，決定每一步走多大。這就是<strong>梯度下降</strong>。</p>
+是學習率，控制每一步的大小。這個方法叫<strong>梯度下降</strong>。</p>
 <h3 id="反向傳播用連鎖律算梯度">反向傳播：用連鎖律算梯度</h3>
-<p>輸出層的梯度很好算，因為它直接碰到
-loss。隱藏層的權重比較麻煩：它先影響隱藏單元，隱藏單元再影響輸出，最後才影響
-loss。<strong>連鎖律</strong>說，影響可以一段一段相乘：</p>
+<p>輸出層的權重直接影響
+loss，梯度容易算。隱藏層的權重要先影響隱藏單元，再影響輸出，最後才影響
+loss。依<strong>連鎖律</strong>，把各段的導數相乘：</p>
 <p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mfrac><mrow><mi>∂</mi><mi>L</mi></mrow><mrow><mi>∂</mi><msub><mi>w</mi><mtext mathvariant="normal">隱藏</mtext></msub></mrow></mfrac><mo>=</mo><mfrac><mrow><mi>∂</mi><mi>L</mi></mrow><mrow><mi>∂</mi><mtext mathvariant="normal">輸出</mtext></mrow></mfrac><mo>⋅</mo><mfrac><mrow><mi>∂</mi><mtext mathvariant="normal">輸出</mtext></mrow><mrow><mi>∂</mi><mtext mathvariant="normal">隱藏</mtext></mrow></mfrac><mo>⋅</mo><mfrac><mrow><mi>∂</mi><mtext mathvariant="normal">隱藏</mtext></mrow><mrow><mi>∂</mi><msub><mi>w</mi><mtext mathvariant="normal">隱藏</mtext></msub></mrow></mfrac></mrow><annotation encoding="application/x-tex">
 \frac{\partial L}{\partial w_{\text{隱藏}}} =
 \frac{\partial L}{\partial \text{輸出}}\cdot
 \frac{\partial \text{輸出}}{\partial \text{隱藏}}\cdot
 \frac{\partial \text{隱藏}}{\partial w_{\text{隱藏}}}
 </annotation></semantics></math></p>
-<p>反向傳播就是從輸出端開始，把這串乘法一層一層往回做。中間那一項
+<p>反向傳播從輸出端開始，逐層往回計算這串乘積。中間項
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>∂</mi><mspace width="0.167em"></mspace><mtext mathvariant="normal">輸出</mtext><mi>/</mi><mi>∂</mi><mspace width="0.167em"></mspace><mtext mathvariant="normal">隱藏</mtext></mrow><annotation encoding="application/x-tex">\partial\,\text{輸出}/\partial\,\text{隱藏}</annotation></semantics></math>
-正好是前向權重
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>W</mi><mn>1</mn></msub><annotation encoding="application/x-tex">W_1</annotation></semantics></math>，所以誤差往回傳時要乘
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msubsup><mi>W</mi><mn>1</mn><mi>⊤</mi></msubsup><annotation encoding="application/x-tex">W_1^\top</annotation></semantics></math>。這就是第
-0 節第 3 點說的 weight transport。</p>
-<p><code>mlp.py</code> 用 NumPy 手寫了這整套。跑 150 輪後，測試準確率是
-<strong>96.94%</strong>。這是我們接下來的對照組。</p>
+就是前向權重
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>W</mi><mn>1</mn></msub><annotation encoding="application/x-tex">W_1</annotation></semantics></math>，所以誤差回傳時要乘
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msubsup><mi>W</mi><mn>1</mn><mi>⊤</mi></msubsup><annotation encoding="application/x-tex">W_1^\top</annotation></semantics></math>，也就是第
+0 節第 3 點的 weight transport。</p>
+<p><code>mlp.py</code> 以 NumPy 手寫上述計算。訓練 150 輪的測試準確率是
+<strong>96.94%</strong>，作為後面各節的對照。</p>
 <hr />
 <h2 id="連續型預測編碼pc">2. 連續型預測編碼（PC）</h2>
-<h3 id="換個角度讓每一層去預測">換個角度：讓每一層去「預測」</h3>
-<p>PC 不直接算梯度。它讓每一層的<strong>狀態</strong>
+<h3 id="每一層預測下一層">每一層預測下一層</h3>
+<p>PC 不直接計算梯度，而是把每一層的<strong>狀態</strong>
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>s</mi><mi>l</mi></msub><annotation encoding="application/x-tex">s_l</annotation></semantics></math>
-變成可以自己移動的變數，並用每一層的預測去比對下一層：</p>
+當成可以調整的變數，並用前一層的狀態預測這一層：</p>
 <p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>μ</mi><mi>l</mi></msub><mo>=</mo><mi>f</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>s</mi><mrow><mi>l</mi><mo>−</mo><mn>1</mn></mrow></msub><msub><mi>W</mi><mi>l</mi></msub><mo>+</mo><msub><mi>b</mi><mi>l</mi></msub><mo stretchy="false" form="postfix">)</mo><mo>,</mo><mspace width="2.0em"></mspace><msub><mi>e</mi><mi>l</mi></msub><mo>=</mo><msub><mi>s</mi><mi>l</mi></msub><mo>−</mo><msub><mi>μ</mi><mi>l</mi></msub></mrow><annotation encoding="application/x-tex">
 \mu_l = f(s_{l-1} W_l + b_l),\qquad e_l = s_l - \mu_l
 </annotation></semantics></math></p>
 <p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>μ</mi><mi>l</mi></msub><annotation encoding="application/x-tex">\mu_l</annotation></semantics></math>
-是「上一層覺得這一層應該長什麼樣子」，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>e</mi><mi>l</mi></msub><annotation encoding="application/x-tex">e_l</annotation></semantics></math>
-是<strong>預測誤差</strong>。把所有層的誤差平方加起來，叫做<strong>能量</strong>：</p>
+是前一層對這一層的預測，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>e</mi><mi>l</mi></msub><annotation encoding="application/x-tex">e_l</annotation></semantics></math>
+是<strong>預測誤差</strong>。所有層的誤差平方和的一半稱為<strong>能量</strong>：</p>
 <p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>E</mi><mo>=</mo><mstyle displaystyle="false"><mfrac><mn>1</mn><mn>2</mn></mfrac></mstyle><munder><mo>∑</mo><mi>l</mi></munder><mo stretchy="false" form="postfix">∥</mo><msub><mi>e</mi><mi>l</mi></msub><msup><mo stretchy="false" form="postfix">∥</mo><mn>2</mn></msup></mrow><annotation encoding="application/x-tex">
 E = \tfrac12 \sum_l \|e_l\|^2
 </annotation></semantics></math></p>
 <h3 id="訓練一批資料的四個步驟">訓練一批資料的四個步驟</h3>
 <ol type="1">
-<li><strong>前向初始化</strong>：先像普通網路一樣算一遍，當作各層狀態的起點。</li>
-<li><strong>固定兩端</strong>：輸入層固定成圖片，輸出層固定成正確答案。</li>
-<li><strong>鬆弛隱藏狀態</strong>：權重不動，讓隱藏狀態沿著能量下降的方向移動，重複幾十步。隱藏單元同時被兩邊拉扯：自己的預測誤差把它拉回「上一層預測的樣子」，下一層的誤差則把它往「能讓下一層猜對的方向」推。</li>
-<li><strong>局部更新權重</strong>：狀態停下來後，每一層只用<strong>自己的</strong>誤差和<strong>自己的</strong>輸入來更新權重，不需要任何從遠處傳回來的訊號。</li>
+<li><strong>前向初始化</strong>：先照普通網路算一遍，作為各層狀態的起點。</li>
+<li><strong>固定兩端</strong>：輸入層固定為圖片，輸出層固定為正確答案。</li>
+<li><strong>鬆弛隱藏狀態</strong>：權重不動，隱藏狀態沿能量下降的方向更新數十步。更新量有兩項：本層的預測誤差把狀態拉回前一層的預測，下一層的誤差則把狀態推向能減少下一層誤差的方向。</li>
+<li><strong>局部更新權重</strong>：鬆弛結束後，每一層只用<strong>本層的</strong>誤差和<strong>本層的</strong>輸入更新權重，不需要從其他層傳回的訊號。</li>
 </ol>
 <figure>
 <img src="figures/pc_vs_bp.png" alt="PC 能量和它跟反向傳播的相似度" />
 <figcaption aria-hidden="true">PC
 能量和它跟反向傳播的相似度</figcaption>
 </figure>
-<p><strong>左圖</strong>：隱藏狀態鬆弛時，能量很快下降，大約十幾步就幾乎不動了。參考程式用
+<p><strong>左圖</strong>：鬆弛過程中能量迅速下降，十幾步後就幾乎不變。參考程式用
 30 步。</p>
-<p><strong>右圖</strong>：拿 PC
-算出的權重更新，跟反向傳播的梯度比方向（cosine 相似度，1
-代表方向完全一樣）。只鬆弛一兩步時，兩者幾乎一模一樣。繼續鬆弛到平衡，第一層仍然是
-0.99，第二層降到大約 0.91。換句話說，<strong>PC
-不等於反向傳播，但方向非常接近</strong>，而它只用了局部的資訊。</p>
-<p><code>pc.py</code> 是這個版本的參考實作。用同樣的初始權重跑 150
-輪，測試準確率 <strong>93.89%</strong>，比反向傳播的 96.94%
-低一點，但已經能好好學習。</p>
+<p><strong>右圖</strong>：PC 的權重更新和反向傳播梯度的 cosine 相似度（1
+表示方向相同）。只鬆弛一兩步時，兩者幾乎相同；鬆弛到平衡後，第一層仍是
+0.99，第二層約 0.91。<strong>PC
+的更新不等於反向傳播，但方向很接近</strong>，而且只用了局部資訊。</p>
+<p><code>pc.py</code> 是這個版本的實作。從相同的初始權重訓練 150
+輪，測試準確率 <strong>93.89%</strong>，反向傳播是 96.94%。</p>
 <hr />
-<h2 id="換成脈衝積分放電if神經元">3. 換成脈衝：積分放電（IF）神經元</h2>
-<p>真正的神經元不傳實數，它們傳<strong>脈衝</strong>（spike）：膜電位累積到閾值就放一顆，然後重置。我們用最簡單的模型，<strong>積分放電神經元</strong>（integrate-and-fire，IF）：</p>
-<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>u</mi><mi>t</mi></msub><mo>=</mo><msub><mi>v</mi><mi>t</mi></msub><mo>+</mo><msub><mi>q</mi><mi>t</mi></msub><mo>,</mo><mspace width="2.0em"></mspace><msub><mi>s</mi><mi>t</mi></msub><mo>=</mo><mn>𝟏</mn><mo stretchy="false" form="prefix">[</mo><msub><mi>u</mi><mi>t</mi></msub><mo>≥</mo><mn>1</mn><mo stretchy="false" form="postfix">]</mo><mo>,</mo><mspace width="2.0em"></mspace><msub><mi>v</mi><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>=</mo><msub><mi>u</mi><mi>t</mi></msub><mo>−</mo><msub><mi>s</mi><mi>t</mi></msub></mrow><annotation encoding="application/x-tex">
+<h2 id="脈衝積分放電if神經元">3. 脈衝：積分放電（IF）神經元</h2>
+<p>生物神經元以<strong>脈衝</strong>（spike）傳遞訊號：膜電位累積到閾值時放電，然後重置。這裡用最簡單的模型，<strong>積分放電神經元</strong>（integrate-and-fire，IF）：</p>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>u</mi><mi>t</mi></msub><mo>=</mo><msub><mi>v</mi><mi>t</mi></msub><mo>+</mo><msub><mi>q</mi><mi>t</mi></msub><mo>,</mo><mspace width="2.0em"></mspace><msub><mi>s</mi><mi>t</mi></msub><mo>=</mo><mn mathvariant="bold">𝟏</mn><mo stretchy="false" form="prefix">[</mo><msub><mi>u</mi><mi>t</mi></msub><mo>≥</mo><mn>1</mn><mo stretchy="false" form="postfix">]</mo><mo>,</mo><mspace width="2.0em"></mspace><msub><mi>v</mi><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>=</mo><msub><mi>u</mi><mi>t</mi></msub><mo>−</mo><msub><mi>s</mi><mi>t</mi></msub></mrow><annotation encoding="application/x-tex">
 u_t = v_t + q_t,\qquad s_t = \mathbf 1[u_t \ge 1],\qquad v_{t+1} = u_t - s_t
 </annotation></semantics></math></p>
 <ul>
@@ -355,89 +349,87 @@ u_t = v_t + q_t,\qquad s_t = \mathbf 1[u_t \ge 1],\qquad v_{t+1} = u_t - s_t
 <li>電位達到閾值 1
 就放電，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>s</mi><mi>t</mi></msub><mo>=</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">s_t=1</annotation></semantics></math>。</li>
 <li>放電後<strong>扣掉
-1</strong>，而不是歸零。多出來的電荷會留到下一步，這叫<strong>軟重置</strong>。</li>
-<li>沒有漏電：不放電的話，電位會一直留著。</li>
+1</strong>，而不是歸零，多出來的電荷留到下一步。這叫<strong>軟重置</strong>。</li>
+<li>沒有漏電：不放電時，電位保持不變。</li>
 </ul>
 <figure>
 <img src="figures/if_neuron.png" alt="一顆 IF 神經元" />
 <figcaption aria-hidden="true">一顆 IF 神經元</figcaption>
 </figure>
-<p><strong>左圖</strong>：每一步給 0.3125
-的電荷，電位一階一階往上爬，碰到 1 就放電（紅點），扣掉 1
-之後繼續爬。<strong>右圖</strong>：32 步內放電的次數，幾乎就是「每步電荷
-×
-32」。所以<strong>放電次數可以用來表示一個數值的大小</strong>，這叫做<strong>頻率編碼</strong>。</p>
-<h3 id="圖片怎麼變成脈衝">圖片怎麼變成脈衝</h3>
+<p><strong>左圖</strong>：每一步輸入 0.3125 的電荷，電位逐步上升，達到 1
+時放電（紅點）並扣掉 1。<strong>右圖</strong>：32
+步內的放電次數約等於「每步電荷 ×
+32」，所以<strong>放電次數可以表示一個數值</strong>，這叫<strong>頻率編碼</strong>。</p>
+<h3 id="輸入編碼">輸入編碼</h3>
 <p>輸入層有 64 顆 IF 神經元，每個像素一顆，每一步收到
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0.5</mn><mo>×</mo></mrow><annotation encoding="application/x-tex">0.5\times</annotation></semantics></math>
-亮度的電荷。最亮的像素大約每兩步放一顆，全黑的像素完全不放。</p>
+亮度的電荷。最亮的像素約每兩步放電一次，全黑的像素不放電。</p>
 <figure>
 <img src="figures/input_encoding.png" alt="像素變成脈衝" />
 <figcaption aria-hidden="true">像素變成脈衝</figcaption>
 </figure>
-<p>中間是 64 個像素在 32 步裡的放電紀錄（raster
-圖）：每一橫列是一個像素，每個點是一顆脈衝。右邊把每個像素的放電次數排回
-8×8，幾乎就是原本的圖。</p>
+<p>中間是 64 個像素在 32 步內的放電紀錄（raster
+圖）：每一列是一個像素，每個點是一顆脈衝。右邊把每個像素的放電次數排回
+8×8，與原圖幾乎相同。</p>
 <hr />
 <h2 id="脈衝不可微surrogate-斜率">4. 脈衝不可微：surrogate 斜率</h2>
-<p>要學習，就需要知道「權重動一點，結果會變多少」。但放電是一個<strong>階梯</strong>：電位在
-0.99 時不放，到了 1 突然放。</p>
+<p>梯度學習需要知道權重的微小變化對結果的影響，但放電是<strong>階梯函數</strong>：電位
+0.99 時不放電，到 1 才放電。</p>
 <figure>
 <img src="figures/surrogate.png" alt="階梯函數與 surrogate 斜率" />
 <figcaption aria-hidden="true">階梯函數與 surrogate 斜率</figcaption>
 </figure>
-<p><strong>左圖</strong>：放電對電位的函數。它的斜率在其他地方都是 0，在
-1 是無限大，梯度在這裡完全沒辦法用。</p>
-<p>解法是 <strong>surrogate 斜率</strong>（spikingjelly
-教學裡也是這個精神）：<strong>前向計算照樣用真正的階梯放電</strong>，但學習時假裝斜率是右圖那條平滑的曲線：</p>
+<p><strong>左圖</strong>：放電對電位的函數。斜率在閾值以外處處為
+0、在閾值處無限大，無法直接用來算梯度。</p>
+<p>常見的解法是 <strong>surrogate 斜率</strong>（spikingjelly
+也用這個方法）：<strong>前向計算仍用真正的階梯放電</strong>，學習時則改用右圖的平滑曲線當作斜率：</p>
 <p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>g</mi><mo stretchy="false" form="prefix">(</mo><mi>u</mi><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mfrac><mn>0.5</mn><msup><mrow><mo stretchy="true" form="prefix">(</mo><mn>1</mn><mo>+</mo><mo stretchy="false" form="prefix">|</mo><mi>u</mi><mo>−</mo><mn>1</mn><mo stretchy="false" form="prefix">|</mo><mi>/</mi><mn>0.5</mn><mo stretchy="true" form="postfix">)</mo></mrow><mn>2</mn></msup></mfrac></mrow><annotation encoding="application/x-tex">
 g(u) = \frac{0.5}{\left(1 + |u-1|/0.5\right)^2}
 </annotation></semantics></math></p>
-<p>電位越靠近閾值，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>g</mi><annotation encoding="application/x-tex">g</annotation></semantics></math>
-越大，意思是「這顆神經元差一點就要放（或不放），權重稍微動一下很可能改變結果」。離閾值很遠時
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>g</mi><annotation encoding="application/x-tex">g</annotation></semantics></math>
-很小，代表權重的小變化不太會改變放電。</p>
+<p>電位越接近閾值，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>g</mi><annotation encoding="application/x-tex">g</annotation></semantics></math>
+越大，表示權重的小變化越可能改變放電與否；離閾值越遠，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>g</mi><annotation encoding="application/x-tex">g</annotation></semantics></math>
+越小。</p>
 <hr />
-<h2 id="把時間放進來低通-trace-與教師脈衝">5. 把時間放進來：低通 trace
+<h2 id="加入時間低通-trace-與教師脈衝">5. 加入時間：低通 trace
 與教師脈衝</h2>
-<p>脈衝是一顆一顆的，直接相減會非常跳動。所以我們把脈衝串經過一個<strong>低通濾波器</strong>，得到一條比較平滑的
+<p>脈衝是離散的，直接相減得到的訊號起伏很大，所以先把脈衝串通過<strong>低通濾波器</strong>，得到比較平滑的
 <strong>trace</strong>：</p>
 <p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>z</mi><mi>t</mi></msub><mo>=</mo><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><mi>α</mi><mo stretchy="false" form="postfix">)</mo><mspace width="0.167em"></mspace><msub><mi>z</mi><mrow><mi>t</mi><mo>−</mo><mn>1</mn></mrow></msub><mo>+</mo><mi>α</mi><mspace width="0.167em"></mspace><msub><mi>s</mi><mi>t</mi></msub><mo>,</mo><mspace width="2.0em"></mspace><mi>α</mi><mo>=</mo><mn>1</mn><mo>−</mo><msup><mi>e</mi><mrow><mi>−</mi><mn>1</mn><mi>/</mi><mn>2</mn></mrow></msup><mo>≈</mo><mn>0.39</mn></mrow><annotation encoding="application/x-tex">
 z_t = (1-\alpha)\,z_{t-1} + \alpha\,s_t,\qquad \alpha = 1 - e^{-1/2} \approx 0.39
 </annotation></semantics></math></p>
-<p>每一步留下約 61% 的舊值，再加入新的脈衝。</p>
-<p>訓練時，正確類別會在第 3、7、11、…、31
-步收到一顆<strong>教師脈衝</strong>，其他類別完全不放。輸出誤差就是「教師
-− 實際輸出」再做低通：</p>
+<p>每一步保留約 61% 的舊值，再加上新的脈衝。</p>
+<p>訓練時，正確類別在第 3、7、11、…、31
+步各收到一顆<strong>教師脈衝</strong>，其他類別沒有。輸出誤差是「教師 −
+實際輸出」經過低通的結果：</p>
 <figure>
 <img src="figures/trace.png" alt="trace 和輸出誤差" />
 <figcaption aria-hidden="true">trace 和輸出誤差</figcaption>
 </figure>
-<p>上兩列是教師和某個輸出神經元的脈衝與
-trace。最下面是誤差：綠色代表「放得不夠」，該加強；紅色代表「放太多了」，該減弱。</p>
+<p>上兩列是教師和一個輸出神經元的脈衝與
+trace。最下列是誤差：綠色表示放電不足，紅色表示放電過多。</p>
 <hr />
 <h2 id="因果-pc-snn-的架構">6. 因果 PC-SNN 的架構</h2>
-<p>現在把 PC 和脈衝組起來。一次訓練是一批 64 張圖，每張跑 32
-個時間步。下圖是其中一個時間步：</p>
+<p>因果 PC-SNN 結合第 2 節的 PC 和第 3–5 節的脈衝。訓練時每批 64
+張圖，每張跑 32 個時間步。下圖是一個時間步內的結構：</p>
 <figure>
 <img src="figures/architecture.png" alt="架構圖" />
 <figcaption aria-hidden="true">架構圖</figcaption>
 </figure>
-<p><strong>每一層是一欄，每一欄都由同樣的三個部分組成</strong>，就像第 2
+<p><strong>每一層是一欄，每一欄由相同的三個部分組成</strong>，對應第 2
 節的 PC：</p>
 <ul>
-<li><strong>狀態</strong>（綠三角，在下）：這一層「實際」的活動。</li>
-<li><strong>預測</strong>（藍三角，在上）：上一層（靠近輸入的那層）的狀態經過權重送來的電荷，代表「上一層覺得這一層應該怎麼放電」，就是第
+<li><strong>狀態</strong>（綠三角，在下）：這一層的實際活動。</li>
+<li><strong>預測</strong>（藍三角，在上）：前一層（靠近輸入的那層）的狀態經過權重送來的電荷，即第
 2 節的
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>μ</mi><annotation encoding="application/x-tex">\mu</annotation></semantics></math>。</li>
 <li><strong>誤差</strong>（紅圓，在左）：低通（狀態 −
-預測）。狀態用<strong>興奮性</strong>連線（尾端圓點）接到誤差，預測用<strong>抑制性</strong>連線（尾端釘頭）接到誤差，兩者互相拮抗。</li>
+預測）。狀態以<strong>興奮性</strong>連線（尾端圓點）接到誤差，預測以<strong>抑制性</strong>連線（尾端釘頭）接到誤差。</li>
 </ul>
 <p>圖裡的連線分三種：尾端圓點是興奮性（公式裡的
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>+</mi><annotation encoding="application/x-tex">+</annotation></semantics></math>），尾端釘頭是抑制性（公式裡的
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>−</mi><annotation encoding="application/x-tex">-</annotation></semantics></math>），普通箭頭是權重矩陣，裡面的值可正可負。注意圓點和釘頭描述的是<strong>公式裡那一項的正負號</strong>，不是神經元的細胞類型：權重矩陣同時有正有負，所以這個模型並不遵守
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>−</mi><annotation encoding="application/x-tex">-</annotation></semantics></math>），普通箭頭是權重矩陣，裡面的值可正可負。圓點和釘頭表示的是<strong>公式裡那一項的正負號</strong>，不是神經元的細胞類型：權重矩陣同時有正有負，所以這個模型不遵守
 Dale’s law（一顆神經元的所有輸出突觸都同號）。</p>
-<p>每個三角形代表一整群 IF 神經元。三層各自的情況是：</p>
+<p>每個三角形代表一群 IF 神經元。各層的內容如下：</p>
 <table>
 <colgroup>
 <col style="width: 25%" />
@@ -485,121 +477,119 @@ style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/M
 </tr>
 </tbody>
 </table>
-<p>注意兩件事。第一，往上送的永遠是<strong>狀態</strong>：輸出層讀的是
+<p>往上一層送的是<strong>狀態</strong>：輸出層讀的是
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>h</mi><mi>t</mi></msub><annotation encoding="application/x-tex">h_t</annotation></semantics></math>，不是
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mover><mi>h</mi><mo accent="true">̂</mo></mover><mi>t</mi></msub><annotation encoding="application/x-tex">\hat h_t</annotation></semantics></math>。第二，輸出層的預測
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mover><mi>h</mi><mo accent="true">̂</mo></mover><mi>t</mi></msub><annotation encoding="application/x-tex">\hat h_t</annotation></semantics></math>。輸出層的預測
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mover><mi>y</mi><mo accent="true">̂</mo></mover><mi>t</mi></msub><annotation encoding="application/x-tex">\hat y_t</annotation></semantics></math>
-就是網路平常的輸出；訓練時狀態被固定成教師脈衝，所以誤差就是「教師 −
-輸出」。如果要再加一層隱藏層，就是在中間<strong>多插一欄跟第 1
-層一模一樣的藍、綠、紅</strong>。</p>
+就是網路平常的輸出；訓練時輸出狀態固定為教師脈衝，所以輸出誤差是「教師 −
+輸出」。要再加一層隱藏層，就在中間<strong>插入一欄與第 1
+層相同的藍、綠、紅</strong>。</p>
 <ul>
-<li><p><strong>學習</strong>（金色虛線箭頭，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="normal">Δ</mi><mi>W</mi></mrow><annotation encoding="application/x-tex">\Delta W</annotation></semantics></math>）：箭頭從誤差指向它負責更新的權重。每個權重只用「它預測的那一層」的誤差學：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="normal">Δ</mi><msub><mi>W</mi><mn>0</mn></msub><mo>∝</mo><msubsup><mi>e</mi><mi>t</mi><mi>h</mi></msubsup><mspace width="0.167em"></mspace><msubsup><mi>λ</mi><mi>t</mi><mn>0</mn></msubsup></mrow><annotation encoding="application/x-tex">\Delta W_0 \propto e^h_t\,\lambda^0_t</annotation></semantics></math>，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="normal">Δ</mi><msub><mi>W</mi><mn>1</mn></msub><mo>∝</mo><msubsup><mi>e</mi><mi>t</mi><mi>y</mi></msubsup><mspace width="0.167em"></mspace><msubsup><mi>λ</mi><mi>t</mi><mn>1</mn></msubsup></mrow><annotation encoding="application/x-tex">\Delta W_1 \propto e^y_t\,\lambda^1_t</annotation></semantics></math>。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>λ</mi><annotation encoding="application/x-tex">\lambda</annotation></semantics></math>
+<li><p><strong>學習</strong>（金色虛線箭頭，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="normal">Δ</mi><mi>W</mi></mrow><annotation encoding="application/x-tex">\Delta W</annotation></semantics></math>）：箭頭從誤差指向它更新的權重。每個權重只用它所預測那一層的誤差學習：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="normal">Δ</mi><msub><mi>W</mi><mn>0</mn></msub><mo>∝</mo><msubsup><mi>e</mi><mi>t</mi><mi>h</mi></msubsup><mspace width="0.167em"></mspace><msubsup><mi>λ</mi><mi>t</mi><mn>0</mn></msubsup></mrow><annotation encoding="application/x-tex">\Delta W_0 \propto e^h_t\,\lambda^0_t</annotation></semantics></math>，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="normal">Δ</mi><msub><mi>W</mi><mn>1</mn></msub><mo>∝</mo><msubsup><mi>e</mi><mi>t</mi><mi>y</mi></msubsup><mspace width="0.167em"></mspace><msubsup><mi>λ</mi><mi>t</mi><mn>1</mn></msubsup></mrow><annotation encoding="application/x-tex">\Delta W_1 \propto e^y_t\,\lambda^1_t</annotation></semantics></math>。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>λ</mi><annotation encoding="application/x-tex">\lambda</annotation></semantics></math>
 是第 7 節的
 eligibility。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>W</mi><mn>0</mn></msub><annotation encoding="application/x-tex">W_0</annotation></semantics></math>
 是隱藏預測和隱藏狀態<strong>共用的同一組權重</strong>，所以
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="normal">Δ</mi><msub><mi>W</mi><mn>0</mn></msub></mrow><annotation encoding="application/x-tex">\Delta W_0</annotation></semantics></math>
 有兩支箭頭：更新一次，兩條連線一起改變。（eligibility
-是用預測那組神經元的電位算的，因為誤差裡被權重直接影響的是預測那一項。）</p></li>
+用的是預測那組神經元的電位，因為誤差裡直接受權重影響的是預測那一項。）</p></li>
 <li><p><strong>回饋</strong>
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>f</mi><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub><annotation encoding="application/x-tex">f_{t+1}</annotation></semantics></math>（紫色虛線）：有兩個來源，一個是下一層（靠近輸出的那層）的誤差經
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>f</mi><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub><annotation encoding="application/x-tex">f_{t+1}</annotation></semantics></math>（紫色虛線）：有兩個來源。一個是下一層（靠近輸出的那層）的誤差經
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msubsup><mi>W</mi><mn>1</mn><mi>⊤</mi></msubsup><annotation encoding="application/x-tex">W_1^\top</annotation></semantics></math>
-送回來，另一個是同一層的隱藏誤差，以抑制性連線把狀態往預測拉回（係數
-0.25）。這一步算好，<strong>下一步</strong>才加進隱藏狀態的電荷：</p>
-<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>f</mi><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>=</mo><msub><mrow><mi>clip</mi><mo>&#8289;</mo></mrow><mrow><mo stretchy="false" form="prefix">[</mo><mi>−</mi><mn>0.5</mn><mo>,</mo><mspace width="0.167em"></mspace><mn>0.5</mn><mo stretchy="false" form="postfix">]</mo></mrow></msub><mspace width="-0.167em"></mspace><mrow><mo stretchy="true" form="prefix">(</mo><mn>8</mn><mspace width="0.167em"></mspace><mo stretchy="false" form="prefix">(</mo><msubsup><mi>e</mi><mi>t</mi><mi>y</mi></msubsup><mo>⊙</mo><msubsup><mi>g</mi><mi>t</mi><mi>y</mi></msubsup><mo stretchy="false" form="postfix">)</mo><mspace width="0.167em"></mspace><msubsup><mi>W</mi><mn>1</mn><mi>⊤</mi></msubsup><mo>−</mo><mn>0.25</mn><mspace width="0.167em"></mspace><msubsup><mi>e</mi><mi>t</mi><mi>h</mi></msubsup><mo stretchy="true" form="postfix">)</mo></mrow><mo>,</mo><mspace width="2.0em"></mspace><msub><mi>h</mi><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub><mspace width="0.222em"></mspace><mtext mathvariant="normal">的電荷</mtext><mo>=</mo><msub><mi>a</mi><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub><msub><mi>W</mi><mn>0</mn></msub><mo>+</mo><msub><mi>b</mi><mn>0</mn></msub><mo>+</mo><msub><mi>f</mi><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub></mrow><annotation encoding="application/x-tex">
+送回來；另一個是本層的隱藏誤差，以抑制性連線把狀態往預測拉回（係數
+0.25）。回饋在這一步算好，<strong>下一步</strong>才加進隱藏狀態的電荷：</p>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>f</mi><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>=</mo><msub><mrow><mi mathvariant="normal">clip</mi><mo>&#8289;</mo></mrow><mrow><mo stretchy="false" form="prefix">[</mo><mi>−</mi><mn>0.5</mn><mo>,</mo><mspace width="0.167em"></mspace><mn>0.5</mn><mo stretchy="false" form="postfix">]</mo></mrow></msub><mspace width="-0.167em"></mspace><mrow><mo stretchy="true" form="prefix">(</mo><mn>8</mn><mspace width="0.167em"></mspace><mo stretchy="false" form="prefix">(</mo><msubsup><mi>e</mi><mi>t</mi><mi>y</mi></msubsup><mo>⊙</mo><msubsup><mi>g</mi><mi>t</mi><mi>y</mi></msubsup><mo stretchy="false" form="postfix">)</mo><mspace width="0.167em"></mspace><msubsup><mi>W</mi><mn>1</mn><mi>⊤</mi></msubsup><mo>−</mo><mn>0.25</mn><mspace width="0.167em"></mspace><msubsup><mi>e</mi><mi>t</mi><mi>h</mi></msubsup><mo stretchy="true" form="postfix">)</mo></mrow><mo>,</mo><mspace width="2.0em"></mspace><msub><mi>h</mi><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub><mspace width="0.222em"></mspace><mtext mathvariant="normal">的電荷</mtext><mo>=</mo><msub><mi>a</mi><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub><msub><mi>W</mi><mn>0</mn></msub><mo>+</mo><msub><mi>b</mi><mn>0</mn></msub><mo>+</mo><msub><mi>f</mi><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub></mrow><annotation encoding="application/x-tex">
 f_{t+1} = \operatorname{clip}_{[-0.5,\,0.5]}\!\left(8\,(e^y_t \odot g^y_t)\,W_1^\top - 0.25\,e^h_t\right),
 \qquad
 h_{t+1}\ \text{的電荷} = a_{t+1} W_0 + b_0 + f_{t+1}
 </annotation></semantics></math></p>
-<p>也就是：輸出誤差乘上輸出神經元的 surrogate 斜率
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msubsup><mi>g</mi><mi>t</mi><mi>y</mi></msubsup><annotation encoding="application/x-tex">g^y_t</annotation></semantics></math>，經過
+<p>輸出誤差乘上輸出神經元的 surrogate 斜率
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msubsup><mi>g</mi><mi>t</mi><mi>y</mi></msubsup><annotation encoding="application/x-tex">g^y_t</annotation></semantics></math>，經
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msubsup><mi>W</mi><mn>1</mn><mi>⊤</mi></msubsup><annotation encoding="application/x-tex">W_1^\top</annotation></semantics></math>
-送回隱藏層，乘以 8，再減掉 0.25
-倍的隱藏誤差（把狀態往預測拉回一點），最後限制在 ±0.5
-之內。第一步沒有回饋，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>f</mi><mn>0</mn></msub><mo>=</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">f_0 = 0</annotation></semantics></math>。所以
+送回隱藏層後乘以 8，減去 0.25 倍的隱藏誤差，再限制在 ±0.5
+之內。第一步沒有回饋，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>f</mi><mn>0</mn></msub><mo>=</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">f_0 = 0</annotation></semantics></math>。因此
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>h</mi><mi>t</mi></msub><annotation encoding="application/x-tex">h_t</annotation></semantics></math>
 和
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mover><mi>h</mi><mo accent="true">̂</mo></mover><mi>t</mi></msub><annotation encoding="application/x-tex">\hat h_t</annotation></semantics></math>
-唯一的差別就是這一項
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>f</mi><mi>t</mi></msub><annotation encoding="application/x-tex">f_t</annotation></semantics></math>，隱藏誤差
+的電荷只差
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>f</mi><mi>t</mi></msub><annotation encoding="application/x-tex">f_t</annotation></semantics></math>
+這一項，隱藏誤差
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msubsup><mi>e</mi><mi>t</mi><mi>h</mi></msubsup><annotation encoding="application/x-tex">e^h_t</annotation></semantics></math>
-量的正是回饋把隱藏層推動了多少。</p></li>
+衡量的是回饋讓隱藏層偏離預測多少。</p></li>
 </ul>
-<p>把這張圖對回第 2 節：隱藏預測就是 PC 的
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>μ</mi><annotation encoding="application/x-tex">\mu</annotation></semantics></math>，隱藏表徵就是
-PC 那個「被下一層的誤差推著走」的狀態
+<p>和第 2 節對照：隱藏預測對應 PC 的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>μ</mi><annotation encoding="application/x-tex">\mu</annotation></semantics></math>，隱藏表徵對應受下一層誤差推動的狀態
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>s</mi><annotation encoding="application/x-tex">s</annotation></semantics></math>，兩者的差就是預測誤差
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>e</mi><annotation encoding="application/x-tex">e</annotation></semantics></math>。差別只在：連續
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>e</mi><annotation encoding="application/x-tex">e</annotation></semantics></math>。不同之處在於，連續
 PC
-是固定時間、反覆鬆弛到平衡；這裡則是<strong>一步一步往前跑，回饋只影響未來，不回頭修改已經放出去的脈衝</strong>。這就是「因果」的意思。</p>
+在固定的時間點反覆鬆弛到平衡；這裡則<strong>逐步往前計算，回饋只影響之後的步驟，不修改已經送出的脈衝</strong>。這就是「因果」的意思。</p>
 <h3 id="推論時只剩一條前饋鏈">推論時只剩一條前饋鏈</h3>
 <figure>
 <img src="figures/inference.png" alt="推論時的架構" />
 <figcaption aria-hidden="true">推論時的架構</figcaption>
 </figure>
-<p>訓練完、要拿來認數字的時候，教師、回饋和學習全部關掉，被關掉的部分在圖裡畫成灰色虛線。沒有回饋，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>f</mi><mi>t</mi></msub><mo>=</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">f_t = 0</annotation></semantics></math>，隱藏狀態收到的電荷就跟預測一模一樣，兩組隱藏
+<p>推論時，教師、回饋和學習全部關掉，圖中以灰色虛線表示。沒有回饋時
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>f</mi><mi>t</mi></msub><mo>=</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">f_t = 0</annotation></semantics></math>，隱藏狀態收到的電荷和預測相同，兩組隱藏
 IF
-的放電也完全相同，所以只要跑其中一組。結果就是一條普通的前饋脈衝網路：64
+的放電也完全相同，所以只需要跑其中一組。結果是一條普通的前饋脈衝網路：64
 顆輸入 IF → 32 顆隱藏 IF → 10 顆輸出 IF。跑完 32
-步，放電最多的那顆輸出就是答案，平手時取編號小的。</p>
-<p>換句話說，誤差單元、回饋、第二組隱藏神經元這些 PC
-的額外零件，<strong>只有學習時才需要</strong>。訓練好的網路，只要硬體支援這種
-IF 神經元，就能直接當一般的前饋 SNN 來跑。</p>
+步，放電最多的輸出就是答案，平手時取編號小的。</p>
+<p>誤差單元、回饋和第二組隱藏神經元<strong>只在學習時需要</strong>。訓練好的網路可以在任何支援這種
+IF 神經元的硬體上，當作一般的前饋 SNN 執行。</p>
 <figure>
 <img src="figures/rasters_untrained.png" alt="訓練前的一個樣本" />
 <figcaption aria-hidden="true">訓練前的一個樣本</figcaption>
 </figure>
-<p>這是<strong>還沒訓練</strong>時的一個樣本（數字
-3）。右上的紅圈標出表徵和預測不一樣的地方，也就是回饋把隱藏層推離了原本的樣子。左下是輸出脈衝：正確類別
-3 只放了一點點，類別 4 和 6 反而放了很多次。右下的誤差圖顯示，類別 3
-的誤差一直是正的（要多放），類別 4 是負的（要少放）。</p>
+<p>這是<strong>訓練前</strong>的一個樣本（數字
+3）。右上的紅圈標出表徵和預測不同的位置，也就是回饋造成的差異。左下是輸出脈衝：正確類別
+3 放電很少，類別 4 和 6 放電較多。右下的誤差中，類別 3
+一直為正（應多放電），類別 4 為負（應少放電）。</p>
 <hr />
-<h2 id="eligibility一條突觸怎麼知道自己有沒有功勞">7.
-Eligibility：一條突觸怎麼知道自己有沒有功勞</h2>
-<p>第 4 節的 surrogate
-斜率只告訴我們「這一步，電位動一點會不會改變放電」。但 IF
-神經元的電位會<strong>累積</strong>：一條突觸在第 5 步送的電荷，可能到第
-9
-步才讓神經元放電。所以每條突觸要記住「我的權重目前影響了膜電位多少」，這個記憶叫做
+<h2 id="eligibility突觸對放電的累積影響">7.
+Eligibility：突觸對放電的累積影響</h2>
+<p>第 4 節的 surrogate 斜率只描述當下這一步的電位變化會不會改變放電。但
+IF 神經元的電位會<strong>累積</strong>：一條突觸在第 5
+步送入的電荷，可能到第 9
+步才造成放電。因此每條突觸要記錄它的權重至今對膜電位的影響，這個量稱為
 <strong>eligibility</strong>。</p>
 <p>對每一條突觸
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>i</mi><mo>→</mo><mi>j</mi></mrow><annotation encoding="application/x-tex">i\to j</annotation></semantics></math>，每一步做三件事（推導在<a
 href="causal_pc_math.html#eligibility">數學筆記第 3 節</a>）：</p>
 <ol type="1">
 <li><strong>加電荷</strong>：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>d</mi><mo>=</mo><mi>p</mi><mo>+</mo><msub><mi>a</mi><mi>i</mi></msub></mrow><annotation encoding="application/x-tex">d = p + a_i</annotation></semantics></math>。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>p</mi><annotation encoding="application/x-tex">p</annotation></semantics></math>
-是「權重先前對電位的影響」，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>a</mi><mi>i</mi></msub><annotation encoding="application/x-tex">a_i</annotation></semantics></math>
+是權重先前對電位的影響，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>a</mi><mi>i</mi></msub><annotation encoding="application/x-tex">a_i</annotation></semantics></math>
 是這一步突觸前有沒有放電。</li>
-<li><strong>換算成放電的影響</strong>：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>k</mi><mo>=</mo><mi>g</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>u</mi><mi>j</mi></msub><mo stretchy="false" form="postfix">)</mo><mspace width="0.167em"></mspace><mi>d</mi></mrow><annotation encoding="application/x-tex">k = g(u_j)\,d</annotation></semantics></math>，乘上
+<li><strong>換算成對放電的影響</strong>：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>k</mi><mo>=</mo><mi>g</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>u</mi><mi>j</mi></msub><mo stretchy="false" form="postfix">)</mo><mspace width="0.167em"></mspace><mi>d</mi></mrow><annotation encoding="application/x-tex">k = g(u_j)\,d</annotation></semantics></math>，乘上
 surrogate 斜率。</li>
-<li><strong>重置</strong>：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>p</mi><mo>←</mo><mi>d</mi><mo>−</mo><mi>k</mi></mrow><annotation encoding="application/x-tex">p \leftarrow d - k</annotation></semantics></math>。放電會扣掉閾值，所以權重對電位的影響也要扣掉「因為放電而被扣掉的部分」。</li>
+<li><strong>重置</strong>：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>p</mi><mo>←</mo><mi>d</mi><mo>−</mo><mi>k</mi></mrow><annotation encoding="application/x-tex">p \leftarrow d - k</annotation></semantics></math>。放電會扣掉閾值，所以權重對電位的影響也要扣掉被放電扣掉的部分。</li>
 </ol>
 <p>最後，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math>
-跟誤差一樣做低通，得到 eligibility trace
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>λ</mi><annotation encoding="application/x-tex">\lambda</annotation></semantics></math>。權重的梯度就是每一步
+和誤差一樣做低通，得到 eligibility trace
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>λ</mi><annotation encoding="application/x-tex">\lambda</annotation></semantics></math>。權重的梯度是每一步
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mspace width="0.167em"></mspace><mtext mathvariant="normal">誤差</mtext><mo>×</mo><mi>λ</mi></mrow><annotation encoding="application/x-tex">-\,\text{誤差}\times\lambda</annotation></semantics></math>
 的總和。</p>
 <figure>
 <img src="figures/eligibility.png" alt="一條突觸的 eligibility" />
 <figcaption aria-hidden="true">一條突觸的 eligibility</figcaption>
 </figure>
-<p>這張圖追蹤上面那個樣本裡，「隱藏單元 8 → 輸出類別 3」這條突觸：</p>
+<p>這張圖追蹤上面那個樣本裡「隱藏單元 8 → 輸出類別 3」這條突觸：</p>
 <ul>
 <li><strong>第一列</strong>：突觸前的脈衝（隱藏單元 8
 放電的時間）。</li>
 <li><strong>第二列</strong>：輸出神經元 3 的電位（橘）和 surrogate
 斜率（灰）。電位接近 1 時，斜率才大。</li>
 <li><strong>第三列</strong>：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>p</mi><annotation encoding="application/x-tex">p</annotation></semantics></math>
-一直累積，因為這顆輸出神經元很少放電、沒有被扣回去。eligibility
+持續累積，因為這顆輸出神經元很少放電，很少被重置。eligibility
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>λ</mi><annotation encoding="application/x-tex">\lambda</annotation></semantics></math>
-只在斜率大的時候才明顯升高。</li>
-<li><strong>第四列</strong>：每一步對梯度的貢獻。綠色代表這一步想把權重<strong>加大</strong>：類別
+只在斜率大的時候明顯上升。</li>
+<li><strong>第四列</strong>：每一步對梯度的貢獻。綠色表示這一步會使權重<strong>增加</strong>：類別
 3
-放得不夠，而這條突觸有能力讓它多放。紅色代表想<strong>減小</strong>：輸出已經放得比教師多。</li>
+放電不足，而這條突觸能使它多放電。紅色表示使權重<strong>減小</strong>：輸出的放電已經多於教師。</li>
 </ul>
-<p>全部 32 步加起來，再除以（樣本數 ×
-32），就是這一批資料對這條權重的更新量。注意整個過程<strong>只往前走</strong>：每一步算完就累加，不需要記住整段歷史再倒回來算。</p>
+<p>32 步加總後除以（樣本數 ×
+32），就是這一批資料對這個權重的梯度。整個計算<strong>只沿時間往前</strong>：每一步的結果直接累加，不需要保存整段歷史再反向計算。</p>
 <hr />
-<h2 id="它學會了什麼">8. 它學會了什麼</h2>
-<p>用 seed 42、學習率 1.0、每批 64 張，訓練 60 輪：</p>
+<h2 id="訓練結果">8. 訓練結果</h2>
+<p>設定為 seed 42、學習率 1.0、每批 64 張，訓練 60 輪：</p>
 <figure>
 <img src="figures/learning_curves.png" alt="學習曲線" />
 <figcaption aria-hidden="true">學習曲線</figcaption>
@@ -611,36 +601,35 @@ surrogate 斜率。</li>
 <img src="figures/rasters_trained.png" alt="訓練後的一個樣本" />
 <figcaption aria-hidden="true">訓練後的一個樣本</figcaption>
 </figure>
-<p>訓練後再看同一個樣本：輸出層幾乎只剩類別 3
-在放電，而且放電時間很接近教師脈衝；其他類別只零星出現一兩次。</p>
+<p>訓練後的同一個樣本：輸出層幾乎只有類別 3
+放電，放電時間接近教師脈衝；其他類別最多放電一兩次。</p>
 <figure>
 <img src="figures/confusion.png" alt="混淆矩陣和輸出放電" />
 <figcaption aria-hidden="true">混淆矩陣和輸出放電</figcaption>
 </figure>
 <p><strong>左圖</strong>：驗證集 360
-張的混淆矩陣，對角線是答對的。最常搞混的是 8 被認成 4 或
-0。<strong>右圖</strong>：每個數字挑一張圖，看 10
-個輸出神經元各放了幾顆，顏色最深的就是網路的答案。</p>
+張的混淆矩陣，對角線是答對的。最常見的錯誤是把 8 判成 4 或
+0。<strong>右圖</strong>：每個數字各取一張圖，顯示 10
+個輸出神經元的放電次數，顏色最深的格子就是網路的答案。</p>
 <figure>
 <img src="figures/receptive_fields.png" alt="第一層權重" />
 <figcaption aria-hidden="true">第一層權重</figcaption>
 </figure>
-<p>這是改變最多的 16 個隱藏單元，它們從 64 個像素收到的權重，排回
-8×8。第一列是隨機初始化，第二列是訓練後，第三列是兩者的差。第三列可以看到一些筆畫狀的結構：這些隱藏單元學會了對某些位置的亮或暗特別敏感。</p>
+<p>變化最大的 16 個隱藏單元從 64 個像素收到的權重，排成
+8×8。第一列是隨機初始值，第二列是訓練後，第三列是兩者的差。差值呈現筆畫狀的結構，表示這些隱藏單元對特定位置的亮暗變得敏感。</p>
 <hr />
 <h2 id="拆掉-weight-transport">9. 拆掉 weight transport</h2>
-<p>第 0
-節說過，反向傳播最不像大腦的一點，是回傳誤差時要用前向權重的轉置。我們的回饋也用了
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msubsup><mi>W</mi><mn>1</mn><mi>⊤</mi></msubsup><annotation encoding="application/x-tex">W_1^\top</annotation></semantics></math>，所以可以直接問：<strong>如果回饋路徑不知道
+<p>第 0 節提到，反向傳播回傳誤差時需要前向權重的轉置。這裡的回饋也用了
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msubsup><mi>W</mi><mn>1</mn><mi>⊤</mi></msubsup><annotation encoding="application/x-tex">W_1^\top</annotation></semantics></math>，因此可以直接測試：回饋路徑不使用
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>W</mi><mn>1</mn></msub><annotation encoding="application/x-tex">W_1</annotation></semantics></math>
-呢？</strong></p>
+時，網路還能不能學。</p>
 <p><code>causal_pc.py</code>
 提供三種回饋模式（<code>--feedback-mode</code>）。它們換掉的只有回饋公式
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>f</mi><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub><annotation encoding="application/x-tex">f_{t+1}</annotation></semantics></math>
-裡的那個
+裡的
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msubsup><mi>W</mi><mn>1</mn><mi>⊤</mi></msubsup><annotation encoding="application/x-tex">W_1^\top</annotation></semantics></math>，也就是架構圖紫色虛線那條路；前向的
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>W</mi><mn>0</mn></msub><annotation encoding="application/x-tex">W_0</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>W</mi><mn>1</mn></msub><annotation encoding="application/x-tex">W_1</annotation></semantics></math>
-三種模式都一樣，也都照常學習：</p>
+在三種模式下都一樣，也都照常學習：</p>
 <table>
 <thead>
 <tr>
@@ -666,39 +655,37 @@ surrogate 斜率。</li>
 <td style="text-align: left;">random</td>
 <td style="text-align: left;">跟
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>W</mi><mn>1</mn></msub><annotation encoding="application/x-tex">W_1</annotation></semantics></math>
-毫無關係的隨機方向，只對齊初始的大小</td>
+無關的隨機方向，只對齊初始的大小</td>
 <td style="text-align: right;">91.4%</td>
 </tr>
 </tbody>
 </table>
-<p>回到第 8 節的學習曲線：frozen 跟 tied 幾乎重疊；random
-一開始學得慢很多，但 60 輪後也追到
-91.4%。也就是說，在這個小網路上，<strong>回饋路徑不需要精確知道前向權重也能學</strong>。這跟
-feedback alignment 這類研究的發現方向一致，不過我們只跑了一個
-seed、一個小網路，不能就此推到一般情況。</p>
+<p>在第 8 節的學習曲線中，frozen 和 tied 幾乎重疊；random
+初期學得慢很多，60 輪後達到
+91.4%。在這個小網路上，<strong>回饋路徑不需要精確的前向權重也能學習</strong>，和
+feedback alignment 等研究的結果一致。不過這只是單一
+seed、單一小網路的結果，不足以推廣到一般情況。</p>
 <hr />
 <h2 id="比賽哪裡可以加速">10. 比賽：哪裡可以加速</h2>
 <p><a
-href="contest.md">比賽</a>要你從同一組初始權重出發，用<strong>一模一樣的規則</strong>訓練
-100
-輪，比誰跑得快。看完這份教學，你應該能看出參考程式的時間花在哪裡：</p>
+href="contest.md">比賽</a>要求從同一組初始權重出發，用<strong>完全相同的規則</strong>訓練
+100 輪，比較執行時間。參考程式的時間主要花在以下幾處：</p>
 <ul>
-<li><strong>eligibility 是大頭。</strong>
+<li><strong>Eligibility 佔大部分的計算。</strong>
 每一步、每一筆樣本、每一條突觸都要更新
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>p</mi><annotation encoding="application/x-tex">p</annotation></semantics></math>
 和
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>λ</mi><annotation encoding="application/x-tex">\lambda</annotation></semantics></math>。第一層是
-64 筆 × 65 條輸入（含 bias）× 32 個隱藏單元，大約 13
-萬個數字；每一步都要做好幾次運算，再乘上 32 步、每輪 17 批、100
-輪。</li>
-<li><strong>有些東西每次都一樣。</strong>
-想一想：同一張圖每次被編碼成脈衝時，結果會不會變？</li>
-<li><strong>Python 迴圈很慢。</strong> 參考程式為了好讀，時間迴圈寫在
+64 筆 × 65 條輸入（含 bias）× 32 個隱藏單元，約 13
+萬個數字；每一步要做好幾次運算，再乘上 32 步、每輪 17 批、100 輪。</li>
+<li><strong>有些結果不會變。</strong>
+輸入脈衝只取決於圖片，和權重無關。規則允許在同一次執行內重用算過的值，但不能跨次存檔。</li>
+<li><strong>Python 迴圈慢。</strong> 參考程式為了可讀性，時間迴圈寫在
 Python 裡。</li>
-<li><strong>記憶體的排法很重要。</strong>
-同一個運算，資料排得好不好，速度可以差很多倍。</li>
+<li><strong>記憶體排列影響很大。</strong>
+同一個運算，資料排列方式不同，速度可能差好幾倍。</li>
 </ul>
-<p>正確性怎麼驗收、怎麼交，請看<a href="contest.md">比賽規則</a>。</p>
+<p>驗收與提交方式請看<a href="contest.md">比賽規則</a>。</p>
 <hr />
 <h2 id="附錄名詞對照">附錄：名詞對照</h2>
 <table>
@@ -724,7 +711,7 @@ style="text-align: left;">從輸出把誤差一層層往回傳，算出每個權
 <tr>
 <td style="text-align: left;">梯度</td>
 <td style="text-align: left;">gradient</td>
-<td style="text-align: left;">權重增加一點點時，loss 變多少</td>
+<td style="text-align: left;">權重增加一點點時，loss 的變化率</td>
 </tr>
 <tr>
 <td style="text-align: left;">預測編碼</td>
@@ -740,7 +727,7 @@ style="text-align: left;">每一層預測下一層的活動，用預測誤差來
 <tr>
 <td style="text-align: left;">能量</td>
 <td style="text-align: left;">energy</td>
-<td style="text-align: left;">所有預測誤差的平方和</td>
+<td style="text-align: left;">所有預測誤差平方和的一半</td>
 </tr>
 <tr>
 <td style="text-align: left;">積分放電神經元</td>
@@ -771,7 +758,7 @@ style="text-align: left;">每一層預測下一層的活動，用預測誤差來
 <td style="text-align: left;">eligibility</td>
 <td style="text-align: left;">eligibility trace</td>
 <td
-style="text-align: left;">每條突觸記住的「我的權重對輸出有多少影響」</td>
+style="text-align: left;">每條突觸記錄的、它的權重對突觸後放電的累積影響</td>
 </tr>
 <tr>
 <td style="text-align: left;">weight transport</td>
