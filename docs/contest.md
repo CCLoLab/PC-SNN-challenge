@@ -89,7 +89,7 @@ uv run --offline python judge.py submissions/<你的名字>
 
 ## 怎麼交
 
-對這個 repo 開 pull request，新增一個資料夾 `submissions/<你的名字>/`。不用 GitHub 的人，把同樣結構的資料夾壓成 zip 寄給主辦，由主辦代為放進來。提交即表示同意以本 repo 的 [MIT 授權](../LICENSE) 公開你的程式碼。格式範例是 [submissions/reference/](../submissions/reference/)：NumPy 參考版包成提交格式，也是排行榜的基準時間。
+對這個 repo 開 pull request，新增一個資料夾 `submissions/<你的名字>/`。不用 GitHub 的人，把同樣結構的資料夾壓成 zip 寄給主辦，由主辦代為放進來。提交即表示同意以本 repo 的 [MIT 授權](../LICENSE) 公開你的程式碼。格式範例是 [submissions/reference/](../submissions/reference/)：NumPy 參考版包成提交格式，也是排行榜的基準時間。想用純文字檔、從原始碼建置的話，可以參考 [submissions/reference-lua/](../submissions/reference-lua/)：用純 Lua 重寫，`build.sh` 從原始碼建置 LuaJIT。兩份參考提交都不參加排名。
 
 ```text
 submissions/<你的名字>/
