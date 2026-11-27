@@ -1,7 +1,10 @@
-"""Small NumPy MLP: tanh hidden layers, linear output, manual backpropagation.
+"""Small NumPy MLP: ReLU hidden layers, linear output, backpropagation by hand.
 
-Samples are rows. Loss = mean(0.5 * sum((prediction - target)**2)).
-The linear output and squared error give the later PC baseline a simple target.
+The baseline the tutorial starts from (train it with train_mlp.py). Samples are
+rows, targets are one-hot, and there is no softmax: the class is the argmax of
+the output. Weights start Xavier-uniform, biases at zero, everything float64.
+
+    loss = mean_batch(0.5 * sum((output - target)**2))
 """
 from __future__ import annotations
 
@@ -10,11 +13,15 @@ from numpy.typing import NDArray
 
 Array = NDArray[np.float64]
 
+
 def relu(x):
-  return np.maximum(0, x)
+    return np.maximum(0, x)
+
 
 def relu_grad(x):
-  return (x > 0).astype(x.dtype)
+    """Derivative of ReLU, taken as 0 at x = 0."""
+    return (x > 0).astype(x.dtype)
+
 
 class MLP:
     def __init__(self, sizes: tuple[int, ...], seed: int = 42):
@@ -24,7 +31,6 @@ class MLP:
         self.weights = []
         self.biases = []
         for fan_in, fan_out in zip(sizes[:-1], sizes[1:]):
-            # Xavier uniform initialization; biases start at zero.
             bound = np.sqrt(6.0 / (fan_in + fan_out))
             self.weights.append(rng.uniform(-bound, bound, (fan_in, fan_out)))
             self.biases.append(np.zeros(fan_out, dtype=np.float64))
@@ -34,8 +40,8 @@ class MLP:
         activations = [x]
         for i, (weight, bias) in enumerate(zip(self.weights, self.biases)):
             z = activations[-1] @ weight + bias
-            # activations.append(np.tanh(z) if i < len(self.weights) - 1 else z)
-            # We can use ReLU too
+            # The first version used tanh here; any hidden nonlinearity works
+            # as long as loss_and_gradients uses its derivative.
             activations.append(relu(z) if i < len(self.weights) - 1 else z)
         return activations
 
@@ -43,6 +49,15 @@ class MLP:
         return self.forward(x)[-1].argmax(axis=1)
 
     def loss_and_gradients(self, x: Array, target: Array):
+        """Backpropagation, with a[0] = x and B = batch size:
+
+            delta[L]   = (output - target) / B
+            grad_W[l]  = a[l-1].T @ delta[l]
+            grad_b[l]  = sum_batch(delta[l])
+            delta[l-1] = (delta[l] @ W[l].T) * relu'(a[l-1])   # hidden layers only
+
+        Every gradient uses the same weights; step() applies them afterwards.
+        """
         activations = self.forward(x)
         error = activations[-1] - target
         loss = float(0.5 * np.mean(np.sum(error * error, axis=1)))
@@ -53,13 +68,11 @@ class MLP:
             grad_weights[i] = activations[i].T @ delta
             grad_biases[i] = delta.sum(axis=0)
             if i > 0:
-                # tanh'(z) = 1 - tanh(z)**2; use the cached activation.
-                # delta = (delta @ self.weights[i].T) * (1.0 - activations[i] ** 2)
-                # We can use ReLU too
                 delta = (delta @ self.weights[i].T) * relu_grad(activations[i])
         return loss, grad_weights, grad_biases
 
     def step(self, grad_weights: list[Array], grad_biases: list[Array], lr: float):
+        """Plain SGD: parameter -= lr * gradient."""
         for weight, bias, dw, db in zip(
             self.weights, self.biases, grad_weights, grad_biases
         ):

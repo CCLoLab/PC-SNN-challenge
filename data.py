@@ -1,4 +1,8 @@
-"""Shared digits data and deterministic train/validation/test splits."""
+"""sklearn digits with a fixed, stratified train/validation/test split.
+
+1,797 8x8 grayscale digits, pixels divided by 16 into [0, 1], rows flattened.
+The split is 60/20/20 (1,077 / 360 / 360) and depends only on the seed.
+"""
 from dataclasses import dataclass
 
 import numpy as np

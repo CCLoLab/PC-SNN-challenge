@@ -1,4 +1,11 @@
-"""Train continuous PC on digits: uv run python train_pc.py."""
+"""Train continuous PC on digits: uv run python train_pc.py
+
+Same data, initial weights, batches and checkpoint rule as train_mlp.py, so
+the two runs compare directly. train_loss / val_loss are the feedforward
+task loss; mean_pc_energy is the energy left after inference while training,
+a different quantity. inference_energy.csv traces the energy step by step on
+one training batch before any learning, to check that inference settles.
+"""
 from __future__ import annotations
 
 import argparse
@@ -15,22 +22,17 @@ from train_mlp import evaluate, save_plot
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--epochs", type=int, default=150)
     parser.add_argument("--hidden", type=int, nargs="+", default=[32])
     parser.add_argument("--batch-size", type=int, default=64)
     parser.add_argument("--lr", type=float, default=0.1)
-    parser.add_argument("--inference-steps", type=int, default=None)
-    parser.add_argument("--dt", type=float, default=None)
+    parser.add_argument("--inference-steps", type=int, default=30)
+    parser.add_argument("--dt", type=float, default=0.1)
     parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--output", type=Path, default=None)
+    parser.add_argument("--output", type=Path, default=Path("artifacts/pc"))
     args = parser.parse_args()
-    if args.inference_steps is None:
-        args.inference_steps = 30
-    if args.dt is None:
-        args.dt = 0.1
-    if args.output is None:
-        args.output = Path("artifacts/pc")
     if (args.epochs < 1 or args.batch_size < 1 or args.inference_steps < 1
             or any(n < 1 for n in args.hidden) or not np.isfinite(args.lr)
             or args.lr <= 0 or not np.isfinite(args.dt) or args.dt <= 0):

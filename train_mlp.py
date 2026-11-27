@@ -1,4 +1,12 @@
-"""Train the handwritten BP baseline: uv run python train_mlp.py."""
+"""Train the backprop MLP baseline on digits: uv run python train_mlp.py
+
+Mini-batch SGD. The checkpoint with the lowest validation loss is kept, and
+the test split is scored once at the end (never tune on it). Writes
+history.csv (including epoch 0), learning_curve.png, initial_weights.npz,
+weights.npz, split_indices.npz and metrics.json to --output.
+training_seconds covers the training loop and its train/val evaluations only;
+it is not the contest's cold-start timer.
+"""
 from __future__ import annotations
 
 import argparse
@@ -44,7 +52,8 @@ def save_plot(history, path):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--epochs", type=int, default=150)
     parser.add_argument("--hidden", type=int, nargs="+", default=[32])
     parser.add_argument("--batch-size", type=int, default=64)

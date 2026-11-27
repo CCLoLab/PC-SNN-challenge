@@ -6,8 +6,20 @@ For layer l (samples are rows):
     E = mean_batch(0.5 * sum_layers(sum_units(error[l]**2)))
 
 Hidden f is ReLU; output f is identity. Hidden states are free real variables,
-not constrained to stay nonnegative during inference. Weights remain fixed
-throughout inference. This hard-clamped PC rule is NOT exactly BP.
+not constrained to stay nonnegative during inference. This hard-clamped PC
+rule is NOT exactly BP.
+
+Each training batch:
+  1. Forward pass gives the initial states.
+  2. Clamp state[0] to the input and state[L] to the one-hot target.
+  3. Relax the hidden states for a fixed number of steps, weights fixed. With
+     message[l] = error[l] * f_l'(z[l]), every hidden layer moves at once:
+         state[l] -= dt * (error[l] - message[l+1] @ W[l+1].T)
+     A fixed step count does not guarantee equilibrium; if it diverges, lower dt.
+  4. Hold the states fixed and update the weights once:
+         grad_W[l] = -state[l-1].T @ message[l] / B
+         grad_b[l] = -mean_batch(message[l])
+Evaluation never clamps the target: it is the plain MLP forward pass.
 """
 from __future__ import annotations
 

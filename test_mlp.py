@@ -9,7 +9,7 @@ from mlp import MLP
 
 class MLPTests(unittest.TestCase):
     def test_all_parameter_gradients(self):
-        # Two hidden layers exercise chain rule, tanh derivatives and biases.
+        # Two hidden layers exercise chain rule, ReLU derivatives and biases.
         model = MLP((3, 4, 2, 2), seed=7)
         rng = np.random.default_rng(9)
         x = rng.normal(size=(5, 3))

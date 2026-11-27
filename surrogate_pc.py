@@ -3,6 +3,14 @@
 Each PC state is a time series of activities in spike units. During training
 only the hidden state is relaxed to fractional activities. Layer predictions
 and the free classification pass always use binary spikes.
+
+Unlike causal_pc.py, which runs forward in time once, this relaxes the whole
+time window at once, so it is a comparison point and not the contest model.
+
+    uv run python surrogate_pc.py --epochs 60 --lr 1.0 [--test]
+
+Seed 42 reached 92.50% validation and 93.33% test (336/360); --seed 43 reached
+90.28% validation.
 """
 import argparse
 
@@ -126,7 +134,8 @@ class SurrogatePC(MLP):
 def main():
     from data import load_data, one_hot
 
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--epochs", type=int, default=10)
     parser.add_argument("--lr", type=float, default=0.1)
     parser.add_argument("--seed", type=int, default=42, help="Model initialization and batch order")
