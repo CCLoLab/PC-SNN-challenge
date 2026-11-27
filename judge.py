@@ -12,13 +12,15 @@
    weights. The submitted predictions are only checked for format.
 
 Every script runs as `bash -l <script> <args>` inside the submission folder,
-so a login shell's PATH (~/.local/bin, ~/.cargo/bin) applies. Scripts get
+so a login shell's PATH (~/.local/bin, ~/.cargo/bin) applies. On Windows
+that bash is Git for Windows', even when WSL's comes first on PATH. Scripts get
 .npz paths; each input also exists as .txt (same arrays, plain text), and a
 script may write its output as .txt at the same path instead of .npz.
 Outputs go to artifacts/judge/<name>/. Exits with status 1 unless everything passes.
 """
 import argparse
 import os
+import shutil
 import signal
 import statistics
 import subprocess
@@ -106,10 +108,34 @@ def score_result(inputs, result):
     return correct, len(y_val), problems
 
 
+def find_bash():
+    """The bash that runs the scripts, or None if there is no usable one.
+
+    On Windows, the `bash` that PowerShell and cmd find first is usually
+    WSL's launcher, which cannot open the C:\\... paths passed to the
+    scripts. Use Git for Windows' bash there instead.
+    """
+    found = shutil.which("bash")
+    if os.name != "nt":
+        return found
+    if found and Path(found).parent.name.lower() not in ("system32", "windowsapps"):
+        return found
+    roots = [Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Git"]
+    if shutil.which("git"):
+        roots += Path(shutil.which("git")).resolve().parents[:3]
+    for root in roots:
+        if (root / "bin" / "bash.exe").is_file():
+            return str(root / "bin" / "bash.exe")
+    return None
+
+
+BASH = find_bash()
+
+
 def run_script(folder, script, *args, limit=None):
     """Run `bash -l script args` in folder. Return (exit status, or None on timeout; seconds)."""
     start = time.perf_counter()
-    process = subprocess.Popen(["bash", "-l", script, *map(str, args)],
+    process = subprocess.Popen([BASH, "-l", script, *map(str, args)],
                                cwd=folder, start_new_session=True)
     try:
         status = process.wait(timeout=limit or LIMIT)
@@ -155,6 +181,9 @@ def show(problems):
 
 def judge(folder, runs=1, out=None):
     """Judge one submission folder; print each step and return True if it passes."""
+    if BASH is None:
+        show(["no bash found; on Windows install Git for Windows, or run judge.py inside WSL"])
+        return False
     folder = Path(folder).resolve()
     out = Path(out).resolve() if out else HERE / "artifacts" / "judge" / folder.name
     out.mkdir(parents=True, exist_ok=True)

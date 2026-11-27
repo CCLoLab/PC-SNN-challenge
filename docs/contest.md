@@ -74,6 +74,8 @@ uv run --offline python judge.py submissions/<你的名字>
 
 它照下方「評測機與流程」的步驟建置、對小測資、計時跑一次 `run.sh` 並驗收，列出每個不合格的項目；全部通過時印出 `PASS` 和耗時。主辦在 Orin 上加 `--runs 3` 正式計時。
 
+在 Windows 上，`judge.py` 一律用 Git for Windows 附的 Git Bash 執行腳本，即使 PowerShell 先找到的 `bash` 是 WSL 的也一樣，所以你的腳本要能在 Git Bash 裡跑。裝了 Git 就有 Git Bash，不用另外安裝。用 WSL 開發的人，請在 WSL 裡面跑 `judge.py`。
+
 ### 小測資欄位
 
 [check.npz](../artifacts/contest/check.npz) 的兩組案例各自從零狀態開始。
