@@ -2,10 +2,13 @@
 <html xmlns="http://www.w3.org/1999/xhtml" lang="zh-Hant" xml:lang="zh-Hant">
 <head>
   <meta charset="utf-8" />
-  <meta name="generator" content="pandoc" />
+  <meta name="generator" content="pandoc 3.11" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
   <title>因果版 PC-SNN 的數學</title>
   <style>
+    /* Default styles provided by pandoc.
+    ** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+    */
     html {
       font-family: "Segoe UI", "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", "Noto Sans CJK TC", "Source Han Sans TC", sans-serif;
       color: #1a1a1a;
@@ -39,7 +42,6 @@
       body {
         background-color: transparent;
         color: black;
-        font-size: 12pt;
       }
       p, h2, h3 {
         orphans: 3;
@@ -89,6 +91,7 @@
       color: #606060;
     }
     code {
+      white-space: pre-wrap;
       font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
       font-size: 85%;
       margin: 0;
@@ -152,10 +155,13 @@
     #TOC a:not(:hover) {
       text-decoration: none;
     }
-    code{white-space: pre-wrap;}
     span.smallcaps{font-variant: small-caps;}
-    div.columns{display: flex; gap: min(4vw, 1.5em);}
-    div.column{flex: auto; overflow-x: auto;}
+    div.columns{display: flex; gap: 1.5em;}
+    div.column{flex: auto;}
+    @media screen {
+    div.columns{gap: min(4vw, 1.5em);}
+    div.column{overflow-x: auto;}
+    }
     div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
     /* The extra [class] is a hack that increases specificity enough to
        override a similar rule in reveal.js */
@@ -278,7 +284,7 @@ IF、局部目標函數和兩層的 eligibility 都有各自的公式。</p>
 是上一步重置後留下的膜電位，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>q</mi><mi>t</mi></msub><annotation encoding="application/x-tex">q_t</annotation></semantics></math>
 是這一步加進去的電荷，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>u</mi><mi>t</mi></msub><annotation encoding="application/x-tex">u_t</annotation></semantics></math>
 是重置前的電位。每顆 IF 神經元都做：</p>
-<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>u</mi><mi>t</mi></msub><mo>=</mo><msub><mi>v</mi><mi>t</mi></msub><mo>+</mo><msub><mi>q</mi><mi>t</mi></msub><mo>,</mo><mspace width="2.0em"></mspace><msub><mi>s</mi><mi>t</mi></msub><mo>=</mo><mn>𝟏</mn><mo stretchy="false" form="prefix">[</mo><msub><mi>u</mi><mi>t</mi></msub><mo>≥</mo><mi>θ</mi><mo stretchy="false" form="postfix">]</mo><mo>,</mo><mspace width="2.0em"></mspace><msub><mi>v</mi><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>=</mo><msub><mi>u</mi><mi>t</mi></msub><mo>−</mo><mi>θ</mi><msub><mi>s</mi><mi>t</mi></msub><mi>.</mi></mrow><annotation encoding="application/x-tex">
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>u</mi><mi>t</mi></msub><mo>=</mo><msub><mi>v</mi><mi>t</mi></msub><mo>+</mo><msub><mi>q</mi><mi>t</mi></msub><mo>,</mo><mspace width="2.0em"></mspace><msub><mi>s</mi><mi>t</mi></msub><mo>=</mo><mn mathvariant="bold">𝟏</mn><mo stretchy="false" form="prefix">[</mo><msub><mi>u</mi><mi>t</mi></msub><mo>≥</mo><mi>θ</mi><mo stretchy="false" form="postfix">]</mo><mo>,</mo><mspace width="2.0em"></mspace><msub><mi>v</mi><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>=</mo><msub><mi>u</mi><mi>t</mi></msub><mo>−</mo><mi>θ</mi><msub><mi>s</mi><mi>t</mi></msub><mi>.</mi></mrow><annotation encoding="application/x-tex">
 u_t = v_t + q_t,\qquad
 s_t = \mathbf{1}[u_t \geq \theta],\qquad
 v_{t+1} = u_t - \theta s_t.
@@ -340,7 +346,7 @@ style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/M
 <td style="text-align: left;">教師活動
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>y</mi><mi>t</mi></msub><annotation encoding="application/x-tex">y_t</annotation></semantics></math></td>
 <td
-style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>t</mi><mrow><mspace width="0.222em"></mspace><mrow><mi>mod</mi><mo>&#8289;</mo></mrow><mspace width="0.222em"></mspace><mn>4</mn></mrow><mo>=</mo><mn>3</mn></mrow><annotation encoding="application/x-tex">t\bmod4=3</annotation></semantics></math>
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>t</mi><mrow><mspace width="0.222em"></mspace><mrow><mi mathvariant="normal">mod</mi><mo>&#8289;</mo></mrow><mspace width="0.222em"></mspace><mn>4</mn></mrow><mo>=</mo><mn>3</mn></mrow><annotation encoding="application/x-tex">t\bmod4=3</annotation></semantics></math>
 時送 one-hot，其餘時間全零</td>
 <td style="text-align: left;">固定正確類別的目標序列</td>
 </tr>
@@ -353,12 +359,12 @@ IF 鏈，拿各輸出單元在
 步內的放電總數做分類。</p>
 <p><a id="objective"></a></p>
 <h2 id="預測誤差與目標函數">2. 預測誤差與目標函數</h2>
-<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>α</mi><mo>=</mo><mn>1</mn><mo>−</mo><mrow><mi>exp</mi><mo>&#8289;</mo></mrow><mo stretchy="false" form="prefix">(</mo><mi>−</mi><mn>1</mn><mi>/</mi><mn>2</mn><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\alpha=1-\exp(-1/2)</annotation></semantics></math>
+<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>α</mi><mo>=</mo><mn>1</mn><mo>−</mo><mrow><mi mathvariant="normal">exp</mi><mo>&#8289;</mo></mrow><mo stretchy="false" form="prefix">(</mo><mi>−</mi><mn>1</mn><mi>/</mi><mn>2</mn><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\alpha=1-\exp(-1/2)</annotation></semantics></math>
 是目前實作的低通係數。先做活動差，再濾成誤差 trace：</p>
 <p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mtable><mtr><mtd columnalign="right" style="text-align: right; padding-right: 0"><msubsup><mi>e</mi><mi>t</mi><mi>h</mi></msubsup></mtd><mtd columnalign="left" style="text-align: left; padding-left: 0"><mo>=</mo><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><mi>α</mi><mo stretchy="false" form="postfix">)</mo><msubsup><mi>e</mi><mrow><mi>t</mi><mo>−</mo><mn>1</mn></mrow><mi>h</mi></msubsup><mo>+</mo><mi>α</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>h</mi><mi>t</mi></msub><mo>−</mo><msub><mover><mi>h</mi><mo accent="true">̂</mo></mover><mi>t</mi></msub><mo stretchy="false" form="postfix">)</mo><mo>,</mo></mtd></mtr><mtr><mtd columnalign="right" style="text-align: right; padding-right: 0"><msubsup><mi>e</mi><mi>t</mi><mi>y</mi></msubsup></mtd><mtd columnalign="left" style="text-align: left; padding-left: 0"><mo>=</mo><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><mi>α</mi><mo stretchy="false" form="postfix">)</mo><msubsup><mi>e</mi><mrow><mi>t</mi><mo>−</mo><mn>1</mn></mrow><mi>y</mi></msubsup><mo>+</mo><mi>α</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>y</mi><mi>t</mi></msub><mo>−</mo><msub><mover><mi>y</mi><mo accent="true">̂</mo></mover><mi>t</mi></msub><mo stretchy="false" form="postfix">)</mo><mi>.</mi></mtd></mtr></mtable><annotation encoding="application/x-tex">
 \begin{aligned}
-e_t^h &amp;=(1-\alpha)e_{t-1}^h+\alpha(h_t-\hat h_t),\\
-e_t^y &amp;=(1-\alpha)e_{t-1}^y+\alpha(y_t-\hat y_t).
+e_t^h &amp;=(1-\alpha)e_{t-1}^h+\alpha(h_t-\hat h_t),
+\\ e_t^y &amp;=(1-\alpha)e_{t-1}^y+\alpha(y_t-\hat y_t).
 \end{aligned}
 </annotation></semantics></math></p>
 <p>兩條 trace
@@ -405,8 +411,8 @@ surrogate 斜率。</p>
 包含其他突觸和 bias。</p>
 <p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mtable><mtr><mtd columnalign="right" style="text-align: right; padding-right: 0"><msub><mi>u</mi><mrow><mi>j</mi><mo>,</mo><mi>t</mi></mrow></msub></mtd><mtd columnalign="left" style="text-align: left; padding-left: 0"><mo>=</mo><msub><mi>v</mi><mrow><mi>j</mi><mo>,</mo><mi>t</mi></mrow></msub><mo>+</mo><msub><mi>a</mi><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow></msub><msub><mi>w</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub><mo>+</mo><msubsup><mi>q</mi><mrow><mi>j</mi><mo>,</mo><mi>t</mi></mrow><mrow><mi mathvariant="normal">o</mi><mi mathvariant="normal">t</mi><mi mathvariant="normal">h</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">r</mi></mrow></msubsup><mo>,</mo></mtd></mtr><mtr><mtd columnalign="right" style="text-align: right; padding-right: 0"><msub><mi>d</mi><mrow><mi>i</mi><mi>j</mi><mo>,</mo><mi>t</mi></mrow></msub></mtd><mtd columnalign="left" style="text-align: left; padding-left: 0"><mo>≡</mo><mfrac><mrow><mi>∂</mi><msub><mi>u</mi><mrow><mi>j</mi><mo>,</mo><mi>t</mi></mrow></msub></mrow><mrow><mi>∂</mi><msub><mi>w</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub></mrow></mfrac><mo>=</mo><munder><munder><mfrac><mrow><mi>∂</mi><msub><mi>v</mi><mrow><mi>j</mi><mo>,</mo><mi>t</mi></mrow></msub></mrow><mrow><mi>∂</mi><msub><mi>w</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub></mrow></mfrac><mo accent="true">⏟</mo></munder><msub><mi>p</mi><mrow><mi>i</mi><mi>j</mi><mo>,</mo><mi>t</mi></mrow></msub></munder><mo>+</mo><msub><mi>a</mi><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow></msub><mi>.</mi></mtd></mtr></mtable><annotation encoding="application/x-tex">
 \begin{aligned}
-u_{j,t} &amp;= v_{j,t}+a_{i,t}w_{ij}+q^{\mathrm{other}}_{j,t},\\
-d_{ij,t}
+u_{j,t} &amp;= v_{j,t}+a_{i,t}w_{ij}+q^{\mathrm{other}}_{j,t},
+\\ d_{ij,t}
 &amp;\equiv \frac{\partial u_{j,t}}{\partial w_{ij}}
  = \underbrace{\frac{\partial v_{j,t}}{\partial w_{ij}}}_{p_{ij,t}}
    + a_{i,t}.
@@ -449,8 +455,8 @@ p_{ij,t+1}
 trace。它保留一部分上一時刻的值，再加入當步放電。兩邊逐項對權重微分：</p>
 <p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mtable><mtr><mtd columnalign="right" style="text-align: right; padding-right: 0"><msub><mi>z</mi><mrow><mi>j</mi><mo>,</mo><mi>t</mi></mrow></msub></mtd><mtd columnalign="left" style="text-align: left; padding-left: 0"><mo>=</mo><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><mi>α</mi><mo stretchy="false" form="postfix">)</mo><msub><mi>z</mi><mrow><mi>j</mi><mo>,</mo><mi>t</mi><mo>−</mo><mn>1</mn></mrow></msub><mo>+</mo><mi>α</mi><msub><mi>s</mi><mrow><mi>j</mi><mo>,</mo><mi>t</mi></mrow></msub><mo>,</mo></mtd></mtr><mtr><mtd columnalign="right" style="text-align: right; padding-right: 0"><msub><mi>λ</mi><mrow><mi>i</mi><mi>j</mi><mo>,</mo><mi>t</mi></mrow></msub></mtd><mtd columnalign="left" style="text-align: left; padding-left: 0"><mo>≡</mo><mfrac><mrow><mi>∂</mi><msub><mi>z</mi><mrow><mi>j</mi><mo>,</mo><mi>t</mi></mrow></msub></mrow><mrow><mi>∂</mi><msub><mi>w</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub></mrow></mfrac><mo>≈</mo><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><mi>α</mi><mo stretchy="false" form="postfix">)</mo><msub><mi>λ</mi><mrow><mi>i</mi><mi>j</mi><mo>,</mo><mi>t</mi><mo>−</mo><mn>1</mn></mrow></msub><mo>+</mo><mi>α</mi><msub><mi>k</mi><mrow><mi>i</mi><mi>j</mi><mo>,</mo><mi>t</mi></mrow></msub><mi>.</mi></mtd></mtr></mtable><annotation encoding="application/x-tex">
 \begin{aligned}
-z_{j,t} &amp;=(1-\alpha)z_{j,t-1}+\alpha s_{j,t},\\
-\lambda_{ij,t}
+z_{j,t} &amp;=(1-\alpha)z_{j,t-1}+\alpha s_{j,t},
+\\ \lambda_{ij,t}
 &amp;\equiv\frac{\partial z_{j,t}}{\partial w_{ij}}
 \approx (1-\alpha)\lambda_{ij,t-1}+\alpha k_{ij,t}.
 \end{aligned}
@@ -537,12 +543,12 @@ IF 的電位算
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mi>e</mi><mi>λ</mi></mrow><annotation encoding="application/x-tex">-e\lambda</annotation></semantics></math>。因此兩層都用同一條公式：</p>
 <p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mtable><mtr><mtd columnalign="right" style="text-align: right; padding-right: 0"><msub><mi>G</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub></mtd><mtd columnalign="left" style="text-align: left; padding-left: 0"><mo>=</mo><mi>−</mi><mfrac><mn>1</mn><mrow><mi>N</mi><mi>T</mi></mrow></mfrac><munder><mo>∑</mo><mrow><mi>n</mi><mo>,</mo><mi>t</mi></mrow></munder><msub><mi>e</mi><mrow><mi>j</mi><mo>,</mo><mi>n</mi><mo>,</mo><mi>t</mi></mrow></msub><msub><mi>λ</mi><mrow><mi>i</mi><mi>j</mi><mo>,</mo><mi>n</mi><mo>,</mo><mi>t</mi></mrow></msub><mo>,</mo></mtd></mtr><mtr><mtd columnalign="right" style="text-align: right; padding-right: 0"><msub><mi>w</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub></mtd><mtd columnalign="left" style="text-align: left; padding-left: 0"><mo>←</mo><msub><mi>w</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub><mo>−</mo><mi>η</mi><msub><mi>G</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub><mi>.</mi></mtd></mtr></mtable><annotation encoding="application/x-tex">
 \begin{aligned}
-G_{ij} &amp;=-\frac{1}{NT}\sum_{n,t}e_{j,n,t}\lambda_{ij,n,t},\\
-w_{ij} &amp;\leftarrow w_{ij}-\eta G_{ij}.
+G_{ij} &amp;=-\frac{1}{NT}\sum_{n,t}e_{j,n,t}\lambda_{ij,n,t},
+\\ w_{ij} &amp;\leftarrow w_{ij}-\eta G_{ij}.
 \end{aligned}
 </annotation></semantics></math></p>
-<p>例如某個輸出放得不夠，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>e</mi><mo>&gt;</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">e&gt;0</annotation></semantics></math>；若該突觸的
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>λ</mi><mo>&gt;</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">\lambda&gt;0</annotation></semantics></math>，局部更新就會加大權重。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>λ</mi><annotation encoding="application/x-tex">\lambda</annotation></semantics></math>
+<p>例如某個輸出放得不夠，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>e</mi><mo>&gt;</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">e \gt 0</annotation></semantics></math>；若該突觸的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>λ</mi><mo>&gt;</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">\lambda \gt 0</annotation></semantics></math>，局部更新就會加大權重。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>λ</mi><annotation encoding="application/x-tex">\lambda</annotation></semantics></math>
 已包含 IF 重置和 trace 的時間效應。固定活動與相同的 surrogate
 斜率時，這個往前累積的局部梯度與倒序掃描同一層的結果一致。實驗中權重在一個
 batch 的
@@ -555,7 +561,7 @@ transport</h2>
 的隱藏狀態下降，有「減自己的預測誤差」和「沿輸出預測的敏感度修正」兩項。這版借用那個方向，但採用<strong>當步</strong>的
 surrogate
 斜率做近似，把修正加在<strong>下一步</strong>的隱藏表徵電荷：</p>
-<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msubsup><mi>m</mi><mi>t</mi><mi>y</mi></msubsup><mo>=</mo><msubsup><mi>e</mi><mi>t</mi><mi>y</mi></msubsup><mo>⊙</mo><msubsup><mi>g</mi><mi>t</mi><mi>y</mi></msubsup><mo>,</mo><mspace width="2.0em"></mspace><menclose notation="box"><mrow><msub><mi>f</mi><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>=</mo><msub><mrow><mi>clip</mi><mo>&#8289;</mo></mrow><mrow><mo stretchy="false" form="prefix">[</mo><mi>−</mi><mn>0.5</mn><mo>,</mo><mspace width="0.167em"></mspace><mn>0.5</mn><mo stretchy="false" form="postfix">]</mo></mrow></msub><mrow><mo stretchy="true" form="prefix">(</mo><mi>γ</mi><mspace width="0.167em"></mspace><msubsup><mi>m</mi><mi>t</mi><mi>y</mi></msubsup><msubsup><mi>W</mi><mn>2</mn><mi>⊤</mi></msubsup><mo>−</mo><mn>0.25</mn><mspace width="0.167em"></mspace><msubsup><mi>e</mi><mi>t</mi><mi>h</mi></msubsup><mo stretchy="true" form="postfix">)</mo></mrow><mi>.</mi></mrow></menclose></mrow><annotation encoding="application/x-tex">
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msubsup><mi>m</mi><mi>t</mi><mi>y</mi></msubsup><mo>=</mo><msubsup><mi>e</mi><mi>t</mi><mi>y</mi></msubsup><mo>⊙</mo><msubsup><mi>g</mi><mi>t</mi><mi>y</mi></msubsup><mo>,</mo><mspace width="2.0em"></mspace><menclose notation="box"><mrow><msub><mi>f</mi><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>=</mo><msub><mrow><mi mathvariant="normal">clip</mi><mo>&#8289;</mo></mrow><mrow><mo stretchy="false" form="prefix">[</mo><mi>−</mi><mn>0.5</mn><mo>,</mo><mspace width="0.167em"></mspace><mn>0.5</mn><mo stretchy="false" form="postfix">]</mo></mrow></msub><mrow><mo stretchy="true" form="prefix">(</mo><mi>γ</mi><mspace width="0.167em"></mspace><msubsup><mi>m</mi><mi>t</mi><mi>y</mi></msubsup><msubsup><mi>W</mi><mn>2</mn><mi>⊤</mi></msubsup><mo>−</mo><mn>0.25</mn><mspace width="0.167em"></mspace><msubsup><mi>e</mi><mi>t</mi><mi>h</mi></msubsup><mo stretchy="true" form="postfix">)</mo></mrow><mi>.</mi></mrow></menclose></mrow><annotation encoding="application/x-tex">
 m_t^y=e_t^y\odot g_t^y,\qquad
 \boxed{
  f_{t+1}=\operatorname{clip}_{[-0.5,\,0.5]}
@@ -611,8 +617,8 @@ NumPy，用 <code>W2.T</code>
 <p><strong>要拆的是
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msubsup><mi>W</mi><mn>2</mn><mi>⊤</mi></msubsup><annotation encoding="application/x-tex">W_2^\top</annotation></semantics></math>。</strong>
 目前每條反向連線都即時讀取對應的前向權重。可以改用獨立的
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>B</mi><mo>∈</mo><msup><mi>ℝ</mi><mrow><mn>10</mn><mo>×</mo><mn>32</mn></mrow></msup></mrow><annotation encoding="application/x-tex">B\in\mathbb{R}^{10\times32}</annotation></semantics></math>：</p>
-<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msubsup><mi>q</mi><mi>t</mi><mi>y</mi></msubsup><mo>=</mo><msub><mi>h</mi><mi>t</mi></msub><msub><mi>W</mi><mn>2</mn></msub><mo>+</mo><msub><mi>b</mi><mn>2</mn></msub><mo>,</mo><mspace width="2.0em"></mspace><msub><mi>f</mi><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>=</mo><msub><mrow><mi>clip</mi><mo>&#8289;</mo></mrow><mrow><mo stretchy="false" form="prefix">[</mo><mi>−</mi><mn>0.5</mn><mo>,</mo><mspace width="0.167em"></mspace><mn>0.5</mn><mo stretchy="false" form="postfix">]</mo></mrow></msub><mrow><mo stretchy="true" form="prefix">(</mo><mi>γ</mi><mspace width="0.167em"></mspace><msubsup><mi>m</mi><mi>t</mi><mi>y</mi></msubsup><mi>B</mi><mo>−</mo><mn>0.25</mn><mspace width="0.167em"></mspace><msubsup><mi>e</mi><mi>t</mi><mi>h</mi></msubsup><mo stretchy="true" form="postfix">)</mo></mrow><mi>.</mi></mrow><annotation encoding="application/x-tex">
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>B</mi><mo>∈</mo><msup><mi mathvariant="double-struck">ℝ</mi><mrow><mn>10</mn><mo>×</mo><mn>32</mn></mrow></msup></mrow><annotation encoding="application/x-tex">B\in\mathbb{R}^{10\times32}</annotation></semantics></math>：</p>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msubsup><mi>q</mi><mi>t</mi><mi>y</mi></msubsup><mo>=</mo><msub><mi>h</mi><mi>t</mi></msub><msub><mi>W</mi><mn>2</mn></msub><mo>+</mo><msub><mi>b</mi><mn>2</mn></msub><mo>,</mo><mspace width="2.0em"></mspace><msub><mi>f</mi><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>=</mo><msub><mrow><mi mathvariant="normal">clip</mi><mo>&#8289;</mo></mrow><mrow><mo stretchy="false" form="prefix">[</mo><mi>−</mi><mn>0.5</mn><mo>,</mo><mspace width="0.167em"></mspace><mn>0.5</mn><mo stretchy="false" form="postfix">]</mo></mrow></msub><mrow><mo stretchy="true" form="prefix">(</mo><mi>γ</mi><mspace width="0.167em"></mspace><msubsup><mi>m</mi><mi>t</mi><mi>y</mi></msubsup><mi>B</mi><mo>−</mo><mn>0.25</mn><mspace width="0.167em"></mspace><msubsup><mi>e</mi><mi>t</mi><mi>h</mi></msubsup><mo stretchy="true" form="postfix">)</mo></mrow><mi>.</mi></mrow><annotation encoding="application/x-tex">
 q_t^y=h_t W_2+b_2,\qquad
 f_{t+1}=\operatorname{clip}_{[-0.5,\,0.5]}
 \left(\gamma\,m_t^y B-0.25\,e_t^h\right).

@@ -26,42 +26,42 @@ Almost every neural network today learns with **backpropagation** (BP). BP works
 
 The network is `64 → 32 → 10`: 64 pixels, 32 hidden units and 10 outputs, one per digit. Every layer computes the same thing:
 
-$$
+```math
 z = a_{\text{previous}} W + b,\qquad a = f(z)
-$$
+```
 
-$W$ is the weight matrix, $b$ the bias and $f$ the activation function. The hidden layer uses ReLU, $f(z)=\max(0,z)$; the output layer has no activation. The predicted class is the largest output.
+$`W`$ is the weight matrix, $`b`$ the bias and $`f`$ the activation function. The hidden layer uses ReLU, $`f(z)=\max(0,z)`$; the output layer has no activation. The predicted class is the largest output.
 
 ### Gradients
 
 The **loss** measures how far the output is from the target; here it is the squared error
 
-$$
+```math
 L = \tfrac12 \sum_k (\text{output}_k - \text{target}_k)^2
-$$
+```
 
 The target is one-hot: 1 for the correct digit and 0 everywhere else.
 
-Training changes the weights so that $L$ goes down. The **gradient** $\partial L / \partial w$ is the rate at which the loss changes when the weight goes up a little: a positive gradient means the weight should go down, a negative one that it should go up. Each update therefore takes a small step against the gradient:
+Training changes the weights so that $`L`$ goes down. The **gradient** $`\partial L / \partial w`$ is the rate at which the loss changes when the weight goes up a little: a positive gradient means the weight should go down, a negative one that it should go up. Each update therefore takes a small step against the gradient:
 
-$$
+```math
 w \leftarrow w - \eta\,\frac{\partial L}{\partial w}
-$$
+```
 
-The learning rate $\eta$ sets the step size. This is **gradient descent**.
+The learning rate $`\eta`$ sets the step size. This is **gradient descent**.
 
 ### Backprop: the chain rule, layer by layer
 
 An output weight affects the loss directly, so its gradient is easy. A hidden weight first changes a hidden unit, which changes the outputs, which change the loss. By the **chain rule**, the derivatives of these stages multiply:
 
-$$
+```math
 \frac{\partial L}{\partial w_{\text{hidden}}} =
 \frac{\partial L}{\partial \text{output}}\cdot
 \frac{\partial \text{output}}{\partial \text{hidden}}\cdot
 \frac{\partial \text{hidden}}{\partial w_{\text{hidden}}}
-$$
+```
 
-Backprop evaluates this product from the output end, one layer at a time. The middle factor, $\partial\,\text{output}/\partial\,\text{hidden}$, is the forward weight $W_1$, so the error travels back through $W_1^\top$. This is the weight transport from point 3 of section 0.
+Backprop evaluates this product from the output end, one layer at a time. The middle factor, $`\partial\,\text{output}/\partial\,\text{hidden}`$, is the forward weight $`W_1`$, so the error travels back through $`W_1^\top`$. This is the weight transport from point 3 of section 0.
 
 `mlp.py` implements this by hand in NumPy. After 150 epochs it reaches **96.94%** test accuracy, the baseline for the following sections.
 
@@ -71,17 +71,17 @@ Backprop evaluates this product from the output end, one layer at a time. The mi
 
 ### Each layer predicts the next
 
-PC does not compute gradients directly. Instead, it treats each layer's **state** $s_l$ as a variable that can be adjusted, and predicts each layer from the state of the layer before:
+PC does not compute gradients directly. Instead, it treats each layer's **state** $`s_l`$ as a variable that can be adjusted, and predicts each layer from the state of the layer before:
 
-$$
+```math
 \mu_l = f(s_{l-1} W_l + b_l),\qquad e_l = s_l - \mu_l
-$$
+```
 
-$\mu_l$ is the previous layer's prediction of this layer, and $e_l$ is the **prediction error**. Half the sum of all squared errors is the **energy**:
+$`\mu_l`$ is the previous layer's prediction of this layer, and $`e_l`$ is the **prediction error**. Half the sum of all squared errors is the **energy**:
 
-$$
+```math
 E = \tfrac12 \sum_l \|e_l\|^2
-$$
+```
 
 ### Four steps per training batch
 
@@ -104,12 +104,12 @@ $$
 
 Biological neurons communicate with **spikes**: the membrane voltage builds up to a threshold, the neuron fires, and the voltage resets. We use the simplest such model, the **integrate-and-fire** (IF) neuron:
 
-$$
+```math
 u_t = v_t + q_t,\qquad s_t = \mathbf 1[u_t \ge 1],\qquad v_{t+1} = u_t - s_t
-$$
+```
 
-- $q_t$ is the charge received this step; $u_t$ is the voltage after adding it, before any reset.
-- When the voltage reaches the threshold 1, the neuron fires: $s_t=1$.
+- $`q_t`$ is the charge received this step; $`u_t`$ is the voltage after adding it, before any reset.
+- When the voltage reaches the threshold 1, the neuron fires: $`s_t=1`$.
 - Firing **subtracts 1** instead of setting the voltage to zero, so leftover charge carries into the next step. This is a **soft reset**.
 - There is no leak: without a spike, the voltage stays where it is.
 
@@ -119,7 +119,7 @@ $$
 
 ### Input encoding
 
-The input layer has 64 IF neurons, one per pixel. Each step, each one receives $0.5\times$ its pixel's brightness. The brightest pixels fire about every other step; black pixels never fire.
+The input layer has 64 IF neurons, one per pixel. Each step, each one receives $`0.5\times`$ its pixel's brightness. The brightest pixels fire about every other step; black pixels never fire.
 
 ![Pixels to spikes](figures/input_encoding.png)
 
@@ -137,11 +137,11 @@ Gradient learning needs to know how much the result changes when a weight change
 
 The usual fix is a **surrogate slope**, which spikingjelly also uses. **The forward pass still uses the real, hard step**, while learning uses the smooth curve on the right as the slope:
 
-$$
+```math
 g(u) = \frac{0.5}{\left(1 + |u-1|/0.5\right)^2}
-$$
+```
 
-The closer the voltage is to threshold, the larger $g$ is, meaning a small weight change is more likely to change whether the neuron fires. Far from threshold, $g$ is small.
+The closer the voltage is to threshold, the larger $`g`$ is, meaning a small weight change is more likely to change whether the neuron fires. Far from threshold, $`g`$ is small.
 
 ---
 
@@ -149,9 +149,9 @@ The closer the voltage is to threshold, the larger $g$ is, meaning a small weigh
 
 Spikes are discrete, so subtracting them directly gives a very jumpy signal. Each spike train is therefore passed through a **low-pass filter** to get a smoother **trace**:
 
-$$
+```math
 z_t = (1-\alpha)\,z_{t-1} + \alpha\,s_t,\qquad \alpha = 1 - e^{-1/2} \approx 0.39
-$$
+```
 
 Each step keeps about 61% of the old value and adds the new spike.
 
@@ -172,39 +172,39 @@ The causal PC-SNN combines PC from section 2 with the spikes of sections 3–5. 
 **Each layer is one column, and every column has the same three parts**, matching PC in section 2:
 
 - **State** (green triangle, bottom): the layer's actual activity.
-- **Prediction** (blue triangle, top): the charge sent from the previous layer (closer to the input) through the weights. This is $\mu$ from section 2.
+- **Prediction** (blue triangle, top): the charge sent from the previous layer (closer to the input) through the weights. This is $`\mu`$ from section 2.
 - **Error** (red circle, left): low-pass(state − prediction). The state reaches the error through an **excitatory** connection (ending in a dot) and the prediction through an **inhibitory** one (ending in a flat bar).
 
-The diagram uses three kinds of connection: a dot is excitatory (a $+$ in the formula), a flat bar is inhibitory (a $-$), and a plain arrowhead is a weight matrix whose entries can have either sign. The dots and bars show **the sign of a term in the equations**, not cell types: the weight matrices contain both signs, so this model does not obey Dale's law (all outgoing synapses of a neuron sharing one sign).
+The diagram uses three kinds of connection: a dot is excitatory (a $`+`$ in the formula), a flat bar is inhibitory (a $`-`$), and a plain arrowhead is a weight matrix whose entries can have either sign. The dots and bars show **the sign of a term in the equations**, not cell types: the weight matrices contain both signs, so this model does not obey Dale's law (all outgoing synapses of a neuron sharing one sign).
 
 Each triangle stands for a population of IF neurons. Layer by layer:
 
 | | State | Prediction | Error |
 |:--|:--|:--|:--|
-| Layer 0: input (64) | $a_t$, clamped to the image's spikes | none | none |
-| Layer 1: hidden (32) | $h_t$ (also called the hidden representation), gets **the same charge as the prediction, plus feedback** | $\hat h_t$, gets only $a_t W_0 + b_0$ | $e^h_t$ |
-| Layer 2: output (10) | $y_t$, clamped to the teacher spikes | $\hat y_t$, gets $h_t W_1 + b_1$ | $e^y_t$ |
+| Layer 0: input (64) | $`a_t`$, clamped to the image's spikes | none | none |
+| Layer 1: hidden (32) | $`h_t`$ (also called the hidden representation), gets **the same charge as the prediction, plus feedback** | $`\hat h_t`$, gets only $`a_t W_0 + b_0`$ | $`e^h_t`$ |
+| Layer 2: output (10) | $`y_t`$, clamped to the teacher spikes | $`\hat y_t`$, gets $`h_t W_1 + b_1`$ | $`e^y_t`$ |
 
-What travels up to the next layer is the **state**: the output layer reads $h_t$, not $\hat h_t$. The output layer's prediction $\hat y_t$ is the network's ordinary output; during training the output state is clamped to the teacher, so the output error is "teacher − output". Adding another hidden layer means **inserting one more column like layer 1**: blue, green and red.
+What travels up to the next layer is the **state**: the output layer reads $`h_t`$, not $`\hat h_t`$. The output layer's prediction $`\hat y_t`$ is the network's ordinary output; during training the output state is clamped to the teacher, so the output error is "teacher − output". Adding another hidden layer means **inserting one more column like layer 1**: blue, green and red.
 
-- **Learning** (gold dashed arrows, $\Delta W$): each arrow points from an error to the weights it updates. Each weight learns only from the error of the layer it predicts: $\Delta W_0 \propto e^h_t\,\lambda^0_t$ and $\Delta W_1 \propto e^y_t\,\lambda^1_t$. $\lambda$ is the eligibility from section 7. $W_0$ is **one matrix shared** by the hidden prediction and the hidden state, so $\Delta W_0$ has two arrows: one update changes both connections. (The eligibility uses the prediction neurons' voltage, because the prediction is the term of the error that the weights affect directly.)
-- **Feedback** $f_{t+1}$ (purple dashed arrows) has two sources: the error of the next layer (closer to the output), sent back through $W_1^\top$, and the layer's own hidden error, which pulls the state back towards the prediction through an inhibitory connection (factor 0.25). It is computed on this step and added to the hidden state's charge **on the next step**:
+- **Learning** (gold dashed arrows, $`\Delta W`$): each arrow points from an error to the weights it updates. Each weight learns only from the error of the layer it predicts: $`\Delta W_0 \propto e^h_t\,\lambda^0_t`$ and $`\Delta W_1 \propto e^y_t\,\lambda^1_t`$. $`\lambda`$ is the eligibility from section 7. $`W_0`$ is **one matrix shared** by the hidden prediction and the hidden state, so $`\Delta W_0`$ has two arrows: one update changes both connections. (The eligibility uses the prediction neurons' voltage, because the prediction is the term of the error that the weights affect directly.)
+- **Feedback** $`f_{t+1}`$ (purple dashed arrows) has two sources: the error of the next layer (closer to the output), sent back through $`W_1^\top`$, and the layer's own hidden error, which pulls the state back towards the prediction through an inhibitory connection (factor 0.25). It is computed on this step and added to the hidden state's charge **on the next step**:
 
-  $$
+  ```math
   f_{t+1} = \operatorname{clip}_{[-0.5,\,0.5]}\!\left(8\,(e^y_t \odot g^y_t)\,W_1^\top - 0.25\,e^h_t\right),
   \qquad
   \text{charge of } h_{t+1} = a_{t+1} W_0 + b_0 + f_{t+1}
-  $$
+  ```
 
-  The output error times the output neurons' surrogate slope $g^y_t$ goes back through $W_1^\top$ to the hidden layer, is multiplied by 8, has 0.25 × the hidden error subtracted, and is clipped to ±0.5. There is no feedback on the first step, $f_0 = 0$. So the charges of $h_t$ and $\hat h_t$ differ only by $f_t$, and the hidden error $e^h_t$ measures how far the feedback has moved the hidden layer away from the prediction.
+  The output error times the output neurons' surrogate slope $`g^y_t`$ goes back through $`W_1^\top`$ to the hidden layer, is multiplied by 8, has 0.25 × the hidden error subtracted, and is clipped to ±0.5. There is no feedback on the first step, $`f_0 = 0`$. So the charges of $`h_t`$ and $`\hat h_t`$ differ only by $`f_t`$, and the hidden error $`e^h_t`$ measures how far the feedback has moved the hidden layer away from the prediction.
 
-Compared with section 2: the hidden prediction corresponds to PC's $\mu$, and the hidden representation to the state $s$ that the next layer's error moves; their difference is the prediction error $e$. The difference is that continuous PC relaxes to equilibrium at a fixed point in time, while this network **computes forward one step at a time, and feedback only affects later steps**. Spikes that were already sent are never changed. That is what *causal* means here.
+Compared with section 2: the hidden prediction corresponds to PC's $`\mu`$, and the hidden representation to the state $`s`$ that the next layer's error moves; their difference is the prediction error $`e`$. The difference is that continuous PC relaxes to equilibrium at a fixed point in time, while this network **computes forward one step at a time, and feedback only affects later steps**. Spikes that were already sent are never changed. That is what *causal* means here.
 
 ### At inference, one feed-forward chain is left
 
 ![Inference architecture](figures/inference.png)
 
-At inference the teacher, the feedback and learning are all switched off; the figure draws those parts as dashed grey. With no feedback, $f_t = 0$, so the hidden state receives the same charge as the prediction, the two hidden IF populations fire identically, and only one of them needs to run. What remains is an ordinary feed-forward spiking network: 64 input IF → 32 hidden IF → 10 output IF. After 32 steps, the output that fired most is the answer; ties go to the smaller index.
+At inference the teacher, the feedback and learning are all switched off; the figure draws those parts as dashed grey. With no feedback, $`f_t = 0`$, so the hidden state receives the same charge as the prediction, the two hidden IF populations fire identically, and only one of them needs to run. What remains is an ordinary feed-forward spiking network: 64 input IF → 32 hidden IF → 10 output IF. After 32 steps, the output that fired most is the answer; ties go to the smaller index.
 
 The error units, the feedback and the second hidden population are **needed only for learning**. A trained network can run as a plain feed-forward SNN on any hardware that supports this kind of IF neuron.
 
@@ -218,13 +218,13 @@ This is one sample (a 3) **before training**. Red circles in the top right mark 
 
 The surrogate slope from section 4 only describes whether a change in voltage at this step would change the spike. But an IF neuron's voltage **accumulates**: charge sent through a synapse at step 5 may only cause a spike at step 9. Each synapse therefore keeps track of how much its weight has moved the membrane voltage so far. This quantity is its **eligibility**.
 
-For each synapse $i\to j$, every step does three things (derived in [section 3 of the notes](causal_pc_math.md#eligibility)):
+For each synapse $`i\to j`$, every step does three things (derived in [section 3 of the notes](causal_pc_math.md#eligibility)):
 
-1. **Add the charge**: $d = p + a_i$, where $p$ is the weight's earlier effect on the voltage and $a_i$ is whether the presynaptic neuron fired this step.
-2. **Convert it to an effect on firing**: $k = g(u_j)\,d$, using the surrogate slope.
-3. **Reset**: $p \leftarrow d - k$. A spike subtracts the threshold, so the weight's effect on the voltage also loses the part that the spike removed.
+1. **Add the charge**: $`d = p + a_i`$, where $`p`$ is the weight's earlier effect on the voltage and $`a_i`$ is whether the presynaptic neuron fired this step.
+2. **Convert it to an effect on firing**: $`k = g(u_j)\,d`$, using the surrogate slope.
+3. **Reset**: $`p \leftarrow d - k`$. A spike subtracts the threshold, so the weight's effect on the voltage also loses the part that the spike removed.
 
-$k$ is then low-passed like the errors, giving the eligibility trace $\lambda$. The weight's gradient is the sum over steps of $-\,\text{error}\times\lambda$.
+$`k`$ is then low-passed like the errors, giving the eligibility trace $`\lambda`$. The weight's gradient is the sum over steps of $`-\,\text{error}\times\lambda`$.
 
 ![Eligibility of one synapse](figures/eligibility.png)
 
@@ -232,7 +232,7 @@ This follows the synapse "hidden unit 8 → output class 3" in the sample above:
 
 - **Row 1**: presynaptic spikes, when hidden unit 8 fires.
 - **Row 2**: output neuron 3's voltage (orange) and the surrogate slope (grey). The slope is large only when the voltage is near 1.
-- **Row 3**: $p$ keeps growing, because this output neuron rarely fires and so is rarely reset. The eligibility $\lambda$ rises clearly only when the slope is large.
+- **Row 3**: $`p`$ keeps growing, because this output neuron rarely fires and so is rarely reset. The eligibility $`\lambda`$ rises clearly only when the slope is large.
 - **Row 4**: each step's contribution to the gradient. Green means this step **increases** the weight: class 3 fires too little and this synapse can make it fire more. Red means it **decreases** the weight: the output already fires more than the teacher.
 
 Summing all 32 steps and dividing by (samples × 32) gives this batch's gradient for this weight. The computation **runs forward in time only**: each step's result is added as it comes, and no history needs to be stored and replayed backwards.
@@ -245,7 +245,7 @@ Seed 42, learning rate 1.0, batches of 64, 60 epochs:
 
 ![Learning curves](figures/learning_curves.png)
 
-The blue line (tied) is the standard version, with feedback through the current $W_1^\top$: 92.2% validation accuracy after 60 epochs. The green and red lines are the comparisons in section 9.
+The blue line (tied) is the standard version, with feedback through the current $`W_1^\top`$: 92.2% validation accuracy after 60 epochs. The green and red lines are the comparisons in section 9.
 
 ![The same sample after training](figures/rasters_trained.png)
 
@@ -263,15 +263,15 @@ The input weights of the 16 hidden units that changed most, laid out as 8×8 ima
 
 ## 9. Removing weight transport
 
-Section 0 noted that backprop needs the transpose of the forward weights to send errors back. Our feedback also uses $W_1^\top$, so we can test directly whether the network still learns when the feedback path does not use $W_1$.
+Section 0 noted that backprop needs the transpose of the forward weights to send errors back. Our feedback also uses $`W_1^\top`$, so we can test directly whether the network still learns when the feedback path does not use $`W_1`$.
 
-`causal_pc.py` has three feedback modes (`--feedback-mode`). They replace only the $W_1^\top$ inside the feedback formula $f_{t+1}$, the purple dashed path in the architecture diagram; the forward weights $W_0$ and $W_1$ are the same in all three modes and keep learning as usual:
+`causal_pc.py` has three feedback modes (`--feedback-mode`). They replace only the $`W_1^\top`$ inside the feedback formula $`f_{t+1}`$, the purple dashed path in the architecture diagram; the forward weights $`W_0`$ and $`W_1`$ are the same in all three modes and keep learning as usual:
 
 | Mode | Feedback matrix | Validation accuracy after 60 epochs |
 |:--|:--|--:|
-| tied | the current $W_1^\top$ at every step | 92.2% |
-| frozen | a copy of the **initial** $W_1^\top$, never updated | 92.2% |
-| random | a random direction unrelated to $W_1$, matched only in size | 91.4% |
+| tied | the current $`W_1^\top`$ at every step | 92.2% |
+| frozen | a copy of the **initial** $`W_1^\top`$, never updated | 92.2% |
+| random | a random direction unrelated to $`W_1`$, matched only in size | 91.4% |
 
 In the learning curves of section 8, frozen sits almost on top of tied. Random learns much more slowly at first and reaches 91.4% by epoch 60. On this small network, **the feedback path does not need exact forward weights to learn**, in line with work such as feedback alignment. This is one seed on one small network, though, and does not generalise on its own.
 
@@ -281,7 +281,7 @@ In the learning curves of section 8, frozen sits almost on top of tied. Random l
 
 The [contest](contest.md) asks you to start from the same initial weights, train for 100 epochs with **exactly the same rule**, and finish as fast as possible. The reference spends its time mainly in these places:
 
-- **Eligibility dominates the computation.** Every step, every sample and every synapse updates $p$ and $\lambda$. The first layer alone is 64 samples × 65 inputs (bias included) × 32 hidden units, about 130,000 numbers, each touched several times per step, times 32 steps, 17 batches per epoch and 100 epochs.
+- **Eligibility dominates the computation.** Every step, every sample and every synapse updates $`p`$ and $`\lambda`$. The first layer alone is 64 samples × 65 inputs (bias included) × 32 hidden units, about 130,000 numbers, each touched several times per step, times 32 steps, 17 batches per epoch and 100 epochs.
 - **Some results never change.** The input spikes depend only on the image, not on the weights. The rules allow reusing values computed within one run, but not saving them across runs.
 - **Python loops are slow.** The reference keeps the time loop in Python for readability.
 - **Memory layout matters.** The same computation can differ in speed several times over depending on how the data is laid out.
