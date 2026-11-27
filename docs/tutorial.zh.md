@@ -191,7 +191,7 @@ z_t = (1-\alpha)\,z_{t-1} + \alpha\,s_t,\qquad \alpha = 1 - e^{-1/2} \approx 0.3
 - **回饋** $`f_{t+1}`$（紫色虛線）：有兩個來源。一個是下一層（靠近輸出的那層）的誤差經 $`W_1^\top`$ 送回來；另一個是本層的隱藏誤差，以抑制性連線把狀態往預測拉回（係數 0.25）。回饋在這一步算好，**下一步**才加進隱藏狀態的電荷：
 
 ```math
-f_{t+1} = \operatorname{clip}_{[-0.5,\,0.5]}\!\left(8\,(e^y_t \odot g^y_t)\,W_1^\top - 0.25\,e^h_t\right),
+f_{t+1} = \mathrm{clip}_{[-0.5,\,0.5]}\left(8\,(e^y_t \odot g^y_t)\,W_1^\top - 0.25\,e^h_t\right),
 \qquad
 h_{t+1}\ \text{的電荷} = a_{t+1} W_0 + b_0 + f_{t+1}
 ```

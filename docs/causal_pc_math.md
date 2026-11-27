@@ -152,7 +152,7 @@ G_{ij} &=-\frac{1}{NT}\sum_{n,t}e_{j,n,t}\lambda_{ij,n,t},
 ```math
 m_t^y=e_t^y\odot g_t^y,\qquad
 \boxed{
- f_{t+1}=\operatorname{clip}_{[-0.5,\,0.5]}
+ f_{t+1}=\mathrm{clip}_{[-0.5,\,0.5]}
  \left(\gamma\,m_t^y W_2^\top-0.25\,e_t^h\right).
 }
 ```
@@ -188,7 +188,7 @@ $`\gamma`$ 是 `--feedback-gain`。這裡的 $`m_t^y`$ 直接乘當步的 $`g_t^
 
 ```math
 q_t^y=h_t W_2+b_2,\qquad
-f_{t+1}=\operatorname{clip}_{[-0.5,\,0.5]}
+f_{t+1}=\mathrm{clip}_{[-0.5,\,0.5]}
 \left(\gamma\,m_t^y B-0.25\,e_t^h\right).
 ```
 

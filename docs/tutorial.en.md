@@ -191,7 +191,7 @@ What travels up to the next layer is the **state**: the output layer reads $`h_t
 - **Feedback** $`f_{t+1}`$ (purple dashed arrows) has two sources: the error of the next layer (closer to the output), sent back through $`W_1^\top`$, and the layer's own hidden error, which pulls the state back towards the prediction through an inhibitory connection (factor 0.25). It is computed on this step and added to the hidden state's charge **on the next step**:
 
 ```math
-f_{t+1} = \operatorname{clip}_{[-0.5,\,0.5]}\!\left(8\,(e^y_t \odot g^y_t)\,W_1^\top - 0.25\,e^h_t\right),
+f_{t+1} = \mathrm{clip}_{[-0.5,\,0.5]}\left(8\,(e^y_t \odot g^y_t)\,W_1^\top - 0.25\,e^h_t\right),
 \qquad
 \text{charge of } h_{t+1} = a_{t+1} W_0 + b_0 + f_{t+1}
 ```
