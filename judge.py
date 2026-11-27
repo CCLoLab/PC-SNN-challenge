@@ -134,9 +134,12 @@ BASH = find_bash()
 
 def run_script(folder, script, *args, limit=None):
     """Run `bash -l script args` in folder. Return (exit status, or None on timeout; seconds)."""
+    # Drop the judge's own virtual environment, which `uv run` would otherwise
+    # warn about inside every submission that uses its own.
+    env = {key: value for key, value in os.environ.items() if key != "VIRTUAL_ENV"}
     start = time.perf_counter()
     process = subprocess.Popen([BASH, "-l", script, *map(str, args)],
-                               cwd=folder, start_new_session=True)
+                               cwd=folder, env=env, start_new_session=True)
     try:
         status = process.wait(timeout=limit or LIMIT)
     except subprocess.TimeoutExpired:
