@@ -19,6 +19,31 @@
 
 每列 `epoch_order` 從頭切成 64 筆一批；最後一批有 53 筆。每輪 17 次權重更新，共 1,700 次。索引指向 `x_train` 和 `y_train` 的列。直接載入參數和順序，不用在不同框架裡重建亂數。
 
+### 純文字版
+
+不想處理 `.npz` 的語言（例如 C）可以改讀同名的純文字檔 [inputs.txt](../artifacts/contest/inputs.txt) 和 [check.txt](../artifacts/contest/check.txt)，數值與 `.npz` 逐位元相同。每個陣列先一行標頭「名稱 維度…」（純量只有名稱），接著是數值，每行一列；數值之間用空白或換行分隔都可以。浮點數用能精確讀回同一個 double 的最短寫法，整數照寫。`inputs.txt` 的順序是 `x_train`、`y_train`、`x_val`、`y_val`、`epoch_order`、`weight_0`、`weight_1`、`bias_0`、`bias_1`。
+
+```text
+x_train 1077 64
+0.0 0.0625 0.4375 0.8125 1.0 0.6875 0.0 0.0 0.0 0.6875 1.0 …
+…
+y_train 1077
+6 7 1 …
+```
+
+C 可以這樣讀一個陣列，再用同樣的格式寫輸出：
+
+```c
+char header[256];
+fscanf(f, " %255[^\n]", header);              // 標頭，例如 "x_train 1077 64"
+for (long i = 0; i < 1077 * 64; i++)
+    fscanf(f, "%lf", &x_train[i]);            // 整數陣列用 "%ld"
+
+fprintf(out, "weight_0 64 32\n");
+for (long i = 0; i < 64 * 32; i++)
+    fprintf(out, "%.17g%c", w0[i], i % 32 == 31 ? '\n' : ' ');
+```
+
 ## 哪些行為要一致
 
 每筆輸入跑 **32 步**，時間索引為 0–31。每批起始時重置膜電位、誤差 trace、eligibility 和回饋。一批內共用同一組權重，跑完整批才用學習率 **1.0** 做一次 SGD。
@@ -38,8 +63,16 @@
 ## 驗收與排行榜
 
 - **小測資先對答案。** `check.npz` 附有一組逐步 IF 與 eligibility 的中間結果，以及小網路做完一個 batch 的 PC energy、更新後參數和自由放電數。浮點值容差 `atol=1e-5, rtol=1e-4`，整數放電結果須完全一致；float32 實作已實測可以通過。**小測資必須呼叫跟完整訓練同一份程式碼**，不要另外寫一份只用來應付驗收的版本。
-- **完整任務看學習成效。** 公開驗證門檻暫定 **90.00%（324/360）**，以及有限值的已訓練參數。以第 100 輪完成後的權重驗收：主辦用你交的權重，以參考程式的自由推論自己算準確率，你輸出的 `predictions` 只做格式檢查。即使中途已達 90%，也必須跑完全部 100 輪；提交的結果須來自最後一次更新。小測資和更新規則也必須符合，單靠準確率過門檻不算通過。 NumPy 參考版跑完 100 輪為 **93.06%（335/360）**。同一套規則只要浮點運算順序不同，100 輪後就會分岔：我們用另一份獨立實作得到 342/360，改用 float32 得到 337/360，都屬正常。
-- **排行榜只排冷啟動時間。** 評測機是實驗室的 Jetson Orin Nano，連跑三次取中位數，每次上限 30 分鐘。由評測程式從外部量整條 `run.sh` 的牆鐘時間：程序啟動、必要編譯/JIT、初始化、讀檔、裝置搬移、預計算、訓練、驗證推論、裝置同步和寫出結果都算在內。輸入檔約 1.6 MB，讀寫時間大家相同，不另外扣除；計時的指令裡請勿畫圖。不另設暖機榜。
+- **完整任務看學習成效。** 公開驗證門檻為 **90.00%（324/360）**，以及有限值的已訓練參數。以第 100 輪完成後的權重驗收：主辦用你交的權重，以參考程式的自由推論自己算準確率，你輸出的 `predictions` 只做格式檢查。即使中途已達 90%，也必須跑完全部 100 輪；提交的結果須來自最後一次更新。小測資和更新規則也必須符合，單靠準確率過門檻不算通過。 NumPy 參考版跑完 100 輪為 **93.06%（335/360）**。同一套規則只要浮點運算順序不同，100 輪後就會分岔：我們用另一份獨立實作得到 342/360，改用 float32 得到 337/360，都屬正常。
+- **排行榜只排冷啟動時間。** 評測機是實驗室的 Jetson Orin Nano，連跑三次取中位數，每次上限 30 分鐘。由評測程式從外部量整條 `run.sh` 的牆鐘時間：程序啟動、必要編譯/JIT、初始化、讀檔、裝置搬移、預計算、訓練、驗證推論、裝置同步和寫出結果都算在內。輸入檔 `.npz` 約 1.6 MB、`.txt` 約 0.9 MB，用哪一種都行，讀寫時間都算在內；計時的指令裡請勿畫圖。不另設暖機榜。
+
+評測用的程式是 [judge.py](../judge.py)。提交前請在專案根目錄用它跑一次自己的資料夾：
+
+```powershell
+uv run --offline python judge.py submissions/<你的名字>
+```
+
+它照下方「評測機與流程」的步驟建置、對小測資、計時跑一次 `run.sh` 並驗收，列出每個不合格的項目；全部通過時印出 `PASS` 和耗時。主辦在 Orin 上加 `--runs 3` 正式計時。
 
 ### 小測資欄位
 
@@ -54,7 +87,7 @@
 
 ## 怎麼交
 
-對這個 repo 開 pull request，新增一個資料夾 `submissions/<你的名字>/`。不用 GitHub 的人，把同樣結構的資料夾壓成 zip 寄給主辦，由主辦代為放進來。提交即表示同意以本 repo 的 [MIT 授權](../LICENSE) 公開你的程式碼。
+對這個 repo 開 pull request，新增一個資料夾 `submissions/<你的名字>/`。不用 GitHub 的人，把同樣結構的資料夾壓成 zip 寄給主辦，由主辦代為放進來。提交即表示同意以本 repo 的 [MIT 授權](../LICENSE) 公開你的程式碼。格式範例是 [submissions/reference/](../submissions/reference/)：NumPy 參考版包成提交格式，也是排行榜的基準時間。
 
 ```text
 submissions/<你的名字>/
@@ -66,7 +99,8 @@ submissions/<你的名字>/
 
 - **`run.sh`** 讀 `inputs.npz`，寫出 `result.npz`，包含 `weight_0`、`bias_0`、`weight_1`、`bias_1` 和 `predictions`。前四個是訓練 100 輪的最終參數，`predictions` 是按 `x_val` 原順序排列的整數類別，形狀 `(360,)`。
 - **`check.sh`** 讀 `check.npz`，寫出同名欄位的答案：四步案例的 `spikes`、`voltage`、`eligibility`、`gradient_sum`，以及小網路案例的 `small_energy`、`updated_weight_0`、`updated_bias_0`、`updated_weight_1`、`updated_bias_1`、`small_counts`。
-- **建置規則**：不收預先編譯好的二進位檔，一律由 `build.sh` 在評測機上從原始碼建置。依賴只能裝在自己的資料夾裡（例如局部 `.venv`、cargo 的 target），不能用 `sudo`，也不能寫系統目錄。`build.sh` 不可讀 `inputs.npz`，也不可把任何預計算存起來給之後的執行用。
+- **純文字輸出**：兩支腳本收到的路徑都以 `.npz` 結尾。要用純文字，就把副檔名換成 `.txt` 來讀（bash 寫成 `"${1%.npz}.txt"`），輸出也照上面「純文字版」的格式寫到 `"${2%.npz}.txt"`。兩種輸出只能擇一。`predictions`、`spikes`、`small_counts` 要寫成整數。
+- **建置規則**：不收預先編譯好的二進位檔，一律由 `build.sh` 在評測機上從原始碼建置。依賴只能裝在自己的資料夾裡（例如局部 `.venv`、cargo 的 target），不能用 `sudo`，也不能寫系統目錄。`build.sh` 不可讀 `inputs.npz` 或 `inputs.txt`，也不可把任何預計算存起來給之後的執行用。
 
 ### 評測機與流程
 
@@ -85,18 +119,15 @@ submissions/<你的名字>/
 
 NumPy 參考版在上述評測設定下（`uv` 0.13.10、Python 3.15.2、NumPy 2.5.5）冷啟動三次為 182.0、180.6、178.4 秒，中位數約 3 分鐘，驗證準確率三次皆為 93.89%（338/360）。在 Orin 上重新產生的 `inputs.npz` 和 `check.npz` 與 repo 裡的版本逐位元相同。
 
-評測程式依序執行：
+`judge.py` 在你的資料夾裡以 `bash -l` 依序執行各腳本：
 
 1. **建置**（不計時、可連網）：有 `build.sh` 就執行一次，上限 30 分鐘。
 2. **小測資**（不計時）：執行 `check.sh`，照上面的容差比對。沒通過就不進排行榜。
 3. **計時**：執行 `run.sh` 三次，每次上限 30 分鐘，取牆鐘時間的中位數。
-4. **驗收**：三次輸出都要有正確形狀與有限值。主辦用提交的權重以參考程式做自由推論，準確率須達門檻。
+4. **驗收**：三次輸出都要有正確形狀與有限值，且參考程式以你的權重做自由推論的準確率達門檻。
 
-從專案根目錄重跑 NumPy 參考版：
+想看參考版的速度和結果，可在專案根目錄跑（Orin 上約 3 分鐘）：
 
 ```powershell
-uv run --offline python contest.py prepare --output artifacts/contest
 uv run --offline python contest.py run artifacts/contest/inputs.npz artifacts/contest/reference_result.npz
 ```
-
-`inputs.npz` 和 `check.npz` 都在 repo 裡。`reference_result.npz` 是主辦驗證用的參考輸出，不公開。

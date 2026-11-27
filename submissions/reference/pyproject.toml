@@ -1,0 +1,6 @@
+[project]
+name = "reference-submission"
+version = "0.1.0"
+description = "The NumPy reference in the contest submission format"
+requires-python = ">=3.13"
+dependencies = ["numpy==2.5.5"]

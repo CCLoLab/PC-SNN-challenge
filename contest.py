@@ -48,6 +48,46 @@ def make_checks(path):
              **initial, **updated)
 
 
+def save_text(path, arrays):
+    """Write arrays as plain text, readable from any language with scanf.
+
+    Each array is a header line `name dim1 dim2 ...` (just `name` for a
+    scalar), then its values, one row of the last axis per line. Floats use
+    the shortest form that reads back to the same double; integers and
+    booleans are written as integers.
+    """
+    with open(path, "w", encoding="ascii") as out:
+        for name, value in arrays.items():
+            value = np.asarray(value)
+            out.write(" ".join([name, *map(str, value.shape)]) + "\n")
+            rows = value.reshape(-1, value.shape[-1]) if value.ndim else value.reshape(1, 1)
+            write = repr if value.dtype.kind == "f" else (lambda v: str(int(v)))
+            for row in rows.tolist():
+                out.write(" ".join(map(write, row)) + "\n")
+
+
+def load_text(path):
+    """Read the format of save_text. A block whose values are all integers becomes int64."""
+    with open(path, encoding="ascii") as source:
+        lines = [line.split() for line in source if line.strip()]
+    arrays, i = {}, 0
+    while i < len(lines):
+        name, *dims = lines[i]
+        if not name.isidentifier():
+            raise ValueError(f"line {i + 1}: expected 'name dim1 dim2 ...', got {' '.join(lines[i])!r}")
+        shape = tuple(int(d) for d in dims)
+        count, values, i = int(np.prod(shape)), [], i + 1
+        while len(values) < count and i < len(lines):
+            values += lines[i]
+            i += 1
+        if len(values) != count:
+            raise ValueError(f"{name}: expected {count} values for shape {shape}, got {len(values)}")
+        integer = all(v.lstrip("+-").isdigit() for v in values)
+        arrays[name] = np.array([int(v) for v in values] if integer else [float(v) for v in values],
+                                dtype=np.int64 if integer else np.float64).reshape(shape)
+    return arrays
+
+
 def prepare(output):
     data = load_data()
     rng = np.random.default_rng(42)
@@ -56,6 +96,9 @@ def prepare(output):
     np.savez(output / "inputs.npz", x_train=data.x_train, y_train=data.y_train,
              x_val=data.x_val, y_val=data.y_val, epoch_order=order, **make_model().state_dict())
     make_checks(output / "check.npz")
+    for name in ("inputs", "check"):  # the same arrays as plain text
+        with np.load(output / f"{name}.npz") as arrays:
+            save_text(output / f"{name}.txt", {key: arrays[key] for key in arrays.files})
 
 
 def run(source, output):

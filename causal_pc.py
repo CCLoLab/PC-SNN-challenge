@@ -19,8 +19,6 @@ import argparse
 
 import numpy as np
 
-from data import load_data, one_hot
-
 THRESHOLD = 1.0           # every IF neuron fires at voltage >= 1
 STEPS = 32                # time steps per sample
 ALPHA = 1 - np.exp(-0.5)  # error/eligibility low-pass, time constant 2 steps
@@ -187,6 +185,8 @@ def main():
         parser.error("epochs and learning rate must be positive and seed nonnegative")
     if not np.isfinite(args.feedback_gain) or args.feedback_gain < 0:
         parser.error("feedback gain must be finite and nonnegative")
+
+    from data import load_data, one_hot  # only the command line needs scikit-learn's digits
 
     data = load_data()
     model = CausalPC((64, 32, 10), args.seed, args.feedback_gain, args.feedback_mode)
