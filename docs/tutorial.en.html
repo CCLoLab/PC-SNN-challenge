@@ -730,8 +730,10 @@ surrogate slope (grey). The slope is large only when the voltage is near
 1.</li>
 <li><strong>Row 3</strong>:
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>p</mi><annotation encoding="application/x-tex">p</annotation></semantics></math>
-keeps growing, because this output neuron rarely fires and so is rarely
-reset. The eligibility
+keeps growing, because this output neuron’s voltage mostly stays far
+from threshold, so the slope is small and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>p</mi><annotation encoding="application/x-tex">p</annotation></semantics></math>
+is barely reduced. The eligibility
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>λ</mi><annotation encoding="application/x-tex">\lambda</annotation></semantics></math>
 rises clearly only when the slope is large.</li>
 <li><strong>Row 4</strong>: each step’s contribution to the gradient.

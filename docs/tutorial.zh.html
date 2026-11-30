@@ -578,7 +578,8 @@ surrogate 斜率。</li>
 <li><strong>第二列</strong>：輸出神經元 3 的電位（橘）和 surrogate
 斜率（灰）。電位接近 1 時，斜率才大。</li>
 <li><strong>第三列</strong>：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>p</mi><annotation encoding="application/x-tex">p</annotation></semantics></math>
-持續累積，因為這顆輸出神經元很少放電，很少被重置。eligibility
+持續累積，因為這顆輸出神經元的電位多半離閾值很遠，斜率很小，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>p</mi><annotation encoding="application/x-tex">p</annotation></semantics></math>
+幾乎沒被扣減。eligibility
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>λ</mi><annotation encoding="application/x-tex">\lambda</annotation></semantics></math>
 只在斜率大的時候明顯上升。</li>
 <li><strong>第四列</strong>：每一步對梯度的貢獻。綠色表示這一步會使權重<strong>增加</strong>：類別

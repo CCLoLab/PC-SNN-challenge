@@ -232,7 +232,7 @@ This follows the synapse "hidden unit 8 → output class 3" in the sample above:
 
 - **Row 1**: presynaptic spikes, when hidden unit 8 fires.
 - **Row 2**: output neuron 3's voltage (orange) and the surrogate slope (grey). The slope is large only when the voltage is near 1.
-- **Row 3**: $`p`$ keeps growing, because this output neuron rarely fires and so is rarely reset. The eligibility $`\lambda`$ rises clearly only when the slope is large.
+- **Row 3**: $`p`$ keeps growing, because this output neuron's voltage mostly stays far from threshold, so the slope is small and $`p`$ is barely reduced. The eligibility $`\lambda`$ rises clearly only when the slope is large.
 - **Row 4**: each step's contribution to the gradient. Green means this step **increases** the weight: class 3 fires too little and this synapse can make it fire more. Red means it **decreases** the weight: the output already fires more than the teacher.
 
 Summing all 32 steps and dividing by (samples × 32) gives this batch's gradient for this weight. The computation **runs forward in time only**: each step's result is added as it comes, and no history needs to be stored and replayed backwards.
