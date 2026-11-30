@@ -236,13 +236,13 @@ def judge(folder, runs=1, out=None):
         if not problems:
             correct, _, problems = score_result(inputs, result)
         if correct is not None:
-            print(f"   {seconds:.1f} s, validation {correct}/{total} ({correct / total:.2%})")
+            print(f"   {seconds:.3f} s, validation {correct}/{total} ({correct / total:.2%})")
         if problems:
             show(problems)
             return False
         times.append(seconds)
 
-    print(f"PASS: median {statistics.median(times):.1f} s over {runs} run(s); outputs in {out}")
+    print(f"PASS: median {statistics.median(times):.3f} s over {runs} run(s); outputs in {out}")
     return True
 
 
