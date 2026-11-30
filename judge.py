@@ -14,7 +14,8 @@
 Every script runs as `bash <script> <args>` inside the submission folder: a
 plain shell, not a login shell, because login startup files are not part of a
 submission (on the judging Orin they cost about 0.45 s per run). The judge
-puts ~/.local/bin (uv) and ~/.cargo/bin at the front of PATH instead. On
+puts ~/.local/bin (uv), ~/.cargo/bin and /usr/local/cuda/bin (nvcc) at the
+front of PATH instead. On
 Windows that bash is Git for Windows', even when WSL's comes first on PATH,
 and it still runs as a login shell so Git Bash sets up its own PATH. Scripts get
 .npz paths; each input also exists as .txt (same arrays, plain text), and a
@@ -143,7 +144,7 @@ def run_script(folder, script, *args, limit=None):
     login = ["-l"] if os.name == "nt" else []
     if os.name != "nt":
         home = Path.home()
-        extra = [str(home / ".local" / "bin"), str(home / ".cargo" / "bin")]
+        extra = [str(home / ".local" / "bin"), str(home / ".cargo" / "bin"), "/usr/local/cuda/bin"]
         env["PATH"] = os.pathsep.join(extra + [env.get("PATH", "")])
     start = time.perf_counter()
     process = subprocess.Popen([BASH, *login, script, *map(str, args)],

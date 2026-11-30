@@ -121,7 +121,7 @@ submissions/<你的名字>/
 
 NumPy 參考版在上述評測設定下（`uv` 0.13.10、Python 3.15.2、NumPy 2.5.5）冷啟動三次為 182.0、180.6、178.4 秒，中位數約 3 分鐘，驗證準確率三次皆為 93.89%（338/360）。在 Orin 上重新產生的 `inputs.npz` 和 `check.npz` 與 repo 裡的版本逐位元相同。
 
-`judge.py` 在你的資料夾裡以一般的 `bash`（不是登入 shell，不讀 `~/.profile` 等啟動檔）依序執行各腳本。`PATH` 前面會加上 `~/.local/bin`（`uv`）和 `~/.cargo/bin`；其他環境變數請在腳本裡自己設定。
+`judge.py` 在你的資料夾裡以一般的 `bash`（不是登入 shell，不讀 `~/.profile` 等啟動檔）依序執行各腳本。`PATH` 前面會加上 `~/.local/bin`（`uv`）、`~/.cargo/bin` 和 `/usr/local/cuda/bin`（`nvcc`）；其他環境變數請在腳本裡自己設定。
 
 1. **建置**（不計時、可連網）：有 `build.sh` 就執行一次，上限 30 分鐘。
 2. **小測資**（不計時）：執行 `check.sh`，照上面的容差比對。沒通過就不進排行榜。
