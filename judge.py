@@ -11,9 +11,12 @@
    90% validation accuracy from the reference free inference on the submitted
    weights. The submitted predictions are only checked for format.
 
-Every script runs as `bash -l <script> <args>` inside the submission folder,
-so a login shell's PATH (~/.local/bin, ~/.cargo/bin) applies. On Windows
-that bash is Git for Windows', even when WSL's comes first on PATH. Scripts get
+Every script runs as `bash <script> <args>` inside the submission folder: a
+plain shell, not a login shell, because login startup files are not part of a
+submission (on the judging Orin they cost about 0.45 s per run). The judge
+puts ~/.local/bin (uv) and ~/.cargo/bin at the front of PATH instead. On
+Windows that bash is Git for Windows', even when WSL's comes first on PATH,
+and it still runs as a login shell so Git Bash sets up its own PATH. Scripts get
 .npz paths; each input also exists as .txt (same arrays, plain text), and a
 script may write its output as .txt at the same path instead of .npz.
 Outputs go to artifacts/judge/<name>/. Exits with status 1 unless everything passes.
@@ -133,12 +136,17 @@ BASH = find_bash()
 
 
 def run_script(folder, script, *args, limit=None):
-    """Run `bash -l script args` in folder. Return (exit status, or None on timeout; seconds)."""
+    """Run `bash script args` in folder. Return (exit status, or None on timeout; seconds)."""
     # Drop the judge's own virtual environment, which `uv run` would otherwise
     # warn about inside every submission that uses its own.
     env = {key: value for key, value in os.environ.items() if key != "VIRTUAL_ENV"}
+    login = ["-l"] if os.name == "nt" else []
+    if os.name != "nt":
+        home = Path.home()
+        extra = [str(home / ".local" / "bin"), str(home / ".cargo" / "bin")]
+        env["PATH"] = os.pathsep.join(extra + [env.get("PATH", "")])
     start = time.perf_counter()
-    process = subprocess.Popen([BASH, "-l", script, *map(str, args)],
+    process = subprocess.Popen([BASH, *login, script, *map(str, args)],
                                cwd=folder, env=env, start_new_session=True)
     try:
         status = process.wait(timeout=limit or LIMIT)
