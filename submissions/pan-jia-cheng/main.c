@@ -13,8 +13,11 @@
  * Where the speed comes from (details in README.md):
  *  1. float32, 4-lane SIMD (GCC vector extensions: NEON on the Orin), and the
  *     samples of a batch are split over the cores: samples are independent
- *     while the weights are fixed. Per-thread gradient sums are added in a
- *     fixed order, so a run is deterministic.
+ *     while the weights are fixed. Each thread takes n / threads samples; the
+ *     few left over go to whichever thread is free first and add into their
+ *     own slots. All sums are added in a fixed order, so a run is
+ *     deterministic. Threads waiting at a barrier give their CPU away after
+ *     about 20 us, so a preempted thread is not starved by spinning ones.
  *  2. Each sample runs its 32 forward steps first and keeps the per-step
  *     voltages and errors. The eligibility recursion only reads those values
  *     and nothing in the forward pass reads the eligibility, so it then runs
@@ -45,6 +48,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <time.h>
 
 /* ------------------------------------------------------------------ */
 /* Model constants (causal_pc.py)                                       */
@@ -67,11 +71,15 @@
 #define HV (NH / 4)          /* 4-lane vectors per hidden layer */
 #define OV (NO / 4)          /* 4-lane vectors per output layer */
 #define MAX_THREADS 64
+#define SLOT (((P_SIZE * 4 + 4095) / 4096 + 1) * 1024)   /* floats between shared-sample slots */
 
 /* Build-time knobs (tune_orin.py tries them on the target):
  *   PCSNN_MAX_THREADS  default thread count cap (the run uses min(CPUs, cap))
  *   PCSNN_INTERLEAVE   2: feedback loops of two samples interleaved, 1: one at a time
- *   PCSNN_PIN          1: pin each thread to its own CPU, 0: leave it to the scheduler */
+ *   PCSNN_PIN          1: pin each thread to its own CPU, 0: leave it to the scheduler
+ *   PCSNN_RECIP        1: surrogate slope with a reciprocal estimate + Newton steps
+ *                      instead of a division (float32 accuracy; off by default)
+ *   PCSNN_NEON_BITS    1: spike masks to bits with one NEON add-across (aarch64) */
 #ifndef PCSNN_MAX_THREADS
 #define PCSNN_MAX_THREADS 8
 #endif
@@ -80,6 +88,12 @@
 #endif
 #ifndef PCSNN_PIN
 #define PCSNN_PIN 1
+#endif
+#ifndef PCSNN_RECIP
+#define PCSNN_RECIP 0
+#endif
+#ifndef PCSNN_NEON_BITS
+#define PCSNN_NEON_BITS 0
 #endif
 
 static float ALPHA;          /* 1 - exp(-1/2): error and eligibility low-pass */
@@ -117,7 +131,11 @@ static inline uint32_t lane_bits(const vi4 *m, int nv)
 {
     vu4 acc = {0, 0, 0, 0};
     for (int v = 0; v < nv; v++) acc |= (vu4)m[v] & ((vu4){1, 2, 4, 8} << (4 * v));
+#if PCSNN_NEON_BITS && defined(__aarch64__)
+    return vaddvq_u32((uint32x4_t)acc);      /* the lanes hold disjoint bits: add = or */
+#else
     return acc[0] | acc[1] | acc[2] | acc[3];
+#endif
 }
 
 /* ------------------------------------------------------------------ */
@@ -143,7 +161,19 @@ static inline v4 if_step(v4 *voltage, v4 charge, v4 *u, vi4 *fired)
 static inline v4 surrogate(v4 u)
 {
     v4 a = abs4(u - splat(THRESHOLD)) + splat(0.5f);
-    return splat(0.125f) / (a * a);
+    const v4 a2 = a * a;
+#if PCSNN_RECIP && defined(__aarch64__)
+    float32x4_t r = vrecpeq_f32((float32x4_t)a2);           /* ~8 bits */
+    r = vmulq_f32(r, vrecpsq_f32((float32x4_t)a2, r));      /* ~16 bits */
+    r = vmulq_f32(r, vrecpsq_f32((float32x4_t)a2, r));      /* ~float32 */
+    return splat(0.125f) * (v4)r;
+#elif PCSNN_RECIP && defined(__SSE__)
+    __m128 r = _mm_rcp_ps((__m128)a2);                        /* ~12 bits */
+    r = _mm_mul_ps(r, _mm_sub_ps(_mm_set1_ps(2.0f), _mm_mul_ps((__m128)a2, r)));
+    return splat(0.125f) * (v4)r;
+#else
+    return splat(0.125f) / a2;
+#endif
 }
 
 /* ------------------------------------------------------------------ */
@@ -199,6 +229,7 @@ typedef struct {
 /* Per-thread state: gradient sums and scratch. */
 typedef struct {
     float grad[P_SIZE] __attribute__((aligned(64)));  /* sum of e * lambda (= -gradient) */
+    float *out;                                       /* where sample_finish adds: grad or a shared slot */
     double energy;
     float wg[NI][NH] __attribute__((aligned(64)));    /* summed input weights per group */
     /* eligibility inputs for the active postsynaptic columns, packed */
@@ -589,13 +620,13 @@ static float sample_finish(const Code *code, Sample *s, Work *w)
             for (int v = 0; v < HV; v++) st4(w->full[r] + 4 * v, zero);
             for (int c = 0; c < ncols; c++) w->full[r][cols[c]] = w->acc[r][c];
         }
-        float *bias = w->grad + P_B0;
+        float *bias = w->out + P_B0;
         for (int v = 0; v < HV; v++) st4(bias + 4 * v, ld4(bias + 4 * v) + ld4(w->full[0] + 4 * v));
         for (int g = 0; g < ng; g++) {
             v4 a[HV];
             for (int v = 0; v < HV; v++) a[v] = ld4(w->full[g + 1] + 4 * v);
             for (int k = code->start[g]; k < code->start[g + 1]; k++) {
-                float *row = w->grad + P_W0 + code->member[k] * NH;
+                float *row = w->out + P_W0 + code->member[k] * NH;
                 for (int v = 0; v < HV; v++) st4(row + 4 * v, ld4(row + 4 * v) + a[v]);
             }
         }
@@ -628,7 +659,7 @@ static float sample_finish(const Code *code, Sample *s, Work *w)
         }
         eligibility(STEPS, nout, ocols, 0, &s->go[0][0], &s->eo[0][0], NO, nrows, t0, bits, w, NULL);
         for (int r = 0; r < nrows; r++) {
-            float *dst = w->grad + P_W1 + src[r] * NO;
+            float *dst = w->out + P_W1 + src[r] * NO;
             for (int c = 0; c < nout; c++) dst[ocols[c]] += w->acc[r][c];
         }
     }
@@ -719,7 +750,18 @@ static void barrier_wait(Barrier *b, int *local_sense)
         atomic_store_explicit(&b->count, 0, memory_order_relaxed);
         atomic_store_explicit(&b->sense, s, memory_order_release);
     } else {
-        while (atomic_load_explicit(&b->sense, memory_order_acquire) != s) cpu_relax();
+        /* spin for about 20 us (waits are normally a few us), then give the CPU
+         * away between checks: if a thread of ours was preempted, spinning on
+         * the other cores would only keep it from getting a core back */
+        struct timespec t0, now;
+        clock_gettime(CLOCK_MONOTONIC, &t0);
+        for (unsigned spins = 0; atomic_load_explicit(&b->sense, memory_order_acquire) != s; spins++) {
+            cpu_relax();
+            if ((spins & 255) == 255) {
+                clock_gettime(CLOCK_MONOTONIC, &now);
+                if ((now.tv_sec - t0.tv_sec) * 1000000000L + (now.tv_nsec - t0.tv_nsec) > 20000) sched_yield();
+            }
+        }
     }
 }
 
@@ -741,6 +783,9 @@ typedef struct {
     /* threads */
     int nthreads;
     Work **work;
+    float *slots;            /* MAX_THREADS gradient slots for the shared samples, SLOT floats apart */
+    double slot_energy[MAX_THREADS];
+    atomic_int *claims;      /* per batch: shared samples taken so far */
     Barrier barrier;
     int cpus[MAX_THREADS];
     double last_energy;      /* energy / (n * STEPS) of the last batch */
@@ -779,6 +824,7 @@ static void *job_thread(void *arg)
     const int lo = 16 * (int)((long)lines * tid / nt);
     const int hi = tid == nt - 1 ? P_SIZE : 16 * (int)((long)lines * (tid + 1) / nt);
 
+    int batch_no = 0;
     for (int epoch = 0; epoch < job->epochs; epoch++) {
         const int *order = job->order + (size_t)epoch * job->count;
         for (int start = 0; start < job->count; start += BATCH) {
@@ -788,26 +834,46 @@ static void *job_thread(void *arg)
              *    into a private buffer beats scattered cache misses later. */
             memcpy(&w->local, m, sizeof *m);
             memset(w->grad, 0, sizeof w->grad);
+            w->out = w->grad;
+            /* every thread first takes n / nt samples (positions tid, tid + nt, ...) */
+            const int each = n / nt, shared = n - each * nt;
             int idx[BATCH], count = 0;
-            for (int k = tid; k < n; k += nt) idx[count++] = order[start + k];
+            for (int k = tid; k < each * nt; k += nt) idx[count++] = order[start + k];
             const double energy = count ? train_samples(&w->local, job->codes, job->labels, idx, count, w) : 0.0;
             w->energy = energy;
+            /* the remaining samples go to whichever thread is free first; each one
+             * adds into its own slot, so the sums do not depend on who took it */
+            for (;;) {
+                const int e = atomic_fetch_add_explicit(&job->claims[batch_no], 1, memory_order_relaxed);
+                if (e >= shared) break;
+                float *slot = job->slots + (size_t)e * SLOT;
+                memset(slot, 0, P_SIZE * sizeof(float));
+                w->out = slot;
+                const int id = order[start + each * nt + e];
+                job->slot_energy[e] = train_group(1, &w->local, job->codes, job->labels, &id, w);
+            }
+            w->out = w->grad;
+            batch_no++;
             barrier_wait(&job->barrier, &sense);
 
             /* 2. add the threads' sums in a fixed order; SGD on this slice:
              *    weight -= lr * gradient / (n * STEPS), gradient = -sum e * lambda */
             const float scale = (float)(n * STEPS);
-            for (int k = 0; k < nt; k++)          /* ask for every line at once */
-                for (int i = lo; i < hi; i += 16) __builtin_prefetch(job->work[k]->grad + i);
+            const float *src[2 * MAX_THREADS];
+            const int nsrc = nt + shared;
+            for (int k = 0; k < nt; k++) src[k] = job->work[k]->grad;
+            for (int e = 0; e < shared; e++) src[nt + e] = job->slots + (size_t)e * SLOT;
+            for (int k = 0; k < nsrc; k++)        /* ask for every line at once */
+                for (int i = lo; i < hi; i += 16) __builtin_prefetch(src[k] + i);
             int i = lo;
             for (; i + 4 <= hi; i += 4) {
-                v4 s = ld4(job->work[0]->grad + i);
-                for (int k = 1; k < nt; k++) s += ld4(job->work[k]->grad + i);
+                v4 s = ld4(src[0] + i);
+                for (int k = 1; k < nsrc; k++) s += ld4(src[k] + i);
                 st4(m->p + i, ld4(m->p + i) - LEARNING_RATE * (-s / scale));
             }
             for (; i < hi; i++) {
-                float s = job->work[0]->grad[i];
-                for (int k = 1; k < nt; k++) s += job->work[k]->grad[i];
+                float s = src[0][i];
+                for (int k = 1; k < nsrc; k++) s += src[k][i];
                 m->p[i] -= LEARNING_RATE * (-s / scale);
             }
             /* keep W1^T in step with the W1 entries of this slice */
@@ -818,6 +884,7 @@ static void *job_thread(void *arg)
             if (tid == 0) {
                 double e = 0.0;
                 for (int k = 0; k < nt; k++) e += job->work[k]->energy;
+                for (int k = 0; k < shared; k++) e += job->slot_energy[k];
                 job->last_energy = e / (double)(n * STEPS);
             }
             barrier_wait(&job->barrier, &sense);
@@ -866,6 +933,10 @@ static void run_job(Job *job)
     Work *works[MAX_THREADS];
     for (int t = 0; t < nt; t++) works[t] = (Work *)(pool + stride * t);
     job->work = works;
+    job->slots = aligned_alloc(4096, (size_t)SLOT * sizeof(float) * nt);
+    const int batches = job->epochs * ((job->count + BATCH - 1) / BATCH);
+    job->claims = calloc((size_t)batches, sizeof(atomic_int));
+    if (!job->slots || !job->claims) { fprintf(stderr, "out of memory\n"); exit(1); }
     for (int k = 0; k < NO; k++)
         for (int j = 0; j < NH; j++) job->model->w1t[k][j] = W1(job->model, j)[k];
     pthread_t threads[MAX_THREADS];
@@ -879,6 +950,8 @@ static void run_job(Job *job)
     job_thread(&args[0]);
     for (int t = 1; t < nt; t++) pthread_join(threads[t], NULL);
     free(pool);
+    free(job->slots);
+    free(job->claims);
 }
 
 /* ------------------------------------------------------------------ */

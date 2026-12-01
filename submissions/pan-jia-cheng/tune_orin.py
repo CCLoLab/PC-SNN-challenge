@@ -4,8 +4,8 @@ Run from the project root, on the machine that will judge (the Orin):
 
     uv run --offline python submissions/pan-jia-cheng/tune_orin.py
 
-For every compiler found (gcc, clang), extra flags, sample interleaving,
-thread pinning and thread count it compiles main.c into a temporary folder, checks it against
+For every compiler found (gcc, clang), extra flags, the optional NEON tricks
+(reciprocal estimate, add-across), sample interleaving and thread count it compiles main.c into a temporary folder, checks it against
 check.npz with judge.py's comparison, times run 5 times (wall clock, process
 start included) and scores the result with judge.py's free inference.
 Variants that fail the check or the 90% threshold are dropped. The winner is
@@ -43,7 +43,9 @@ def main():
     compilers = [cc for cc in ("gcc", "clang") if shutil.which(cc)]
     flag_sets = ["", "-funroll-loops"]
     interleave = [2, 1]
-    pinning = [1, 0]
+    pinning = [1]  # unpinned threads can stall badly if another program takes a core
+    arm = platform.machine() in ("aarch64", "arm64")
+    tricks = ["", "-DPCSNN_RECIP=1", "-DPCSNN_RECIP=1 -DPCSNN_NEON_BITS=1"] + (["-DPCSNN_NEON_BITS=1"] if arm else [])
     ncpu = len(os.sched_getaffinity(0))
     threads = sorted({t for t in (ncpu, ncpu - 1, ncpu - 2, 8) if 1 <= t <= max(ncpu, 1)}, reverse=True)
     expected_check = judge.load(CHECK)
@@ -53,8 +55,8 @@ def main():
     results = []
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
-        for cc, flags, il, pin in itertools.product(compilers, flag_sets, interleave, pinning):
-            extra = f"{flags} -DPCSNN_INTERLEAVE={il} -DPCSNN_PIN={pin}".strip()
+        for cc, flags, il, pin, trick in itertools.product(compilers, flag_sets, interleave, pinning, tricks):
+            extra = f"{flags} {trick} -DPCSNN_INTERLEAVE={il} -DPCSNN_PIN={pin}".replace("  ", " ").strip()
             binary = tmp / "pcsnn"
             if not build(cc, extra, binary):
                 print(f"{cc:5s} {extra:40s} build failed")
