@@ -112,6 +112,7 @@ static const v4si BITS[HV] = {
    values, so this is exact for any input. */
 typedef struct {
     uint64_t fire[T];    /* bit g: group g fires at step t */
+    uint32_t train[NI];  /* bit t: group g fires at step t */
     uint8_t ng;          /* number of groups with at least one spike */
     uint8_t off[NI + 1]; /* members of group g: mem[off[g]] .. mem[off[g+1]-1] */
     uint8_t mem[NI];
@@ -138,6 +139,7 @@ static void encode(const float *x, int I, Groups *gs) {
         count[g]++;
     }
     gs->ng = (uint8_t)ng;
+    for (int g = 0; g < ng; g++) gs->train[g] = pat[g];
     gs->off[0] = 0;
     for (int g = 0; g < ng; g++) gs->off[g + 1] = (uint8_t)(gs->off[g] + count[g]);
     int fill[NI];
@@ -161,25 +163,24 @@ static void sample_grad(const Net *net, const Groups *gs, int label, v4sf *g0, v
     v4sf pv[HV] = {0}, rv[HV] = {0}, eh[HV] = {0}, fb[HV] = {0};
     v4sf ov[OV] = {0}, eo[OV] = {0}, target[OV] = {0};
     v4sf gp_s[T][HV], eh_s[T][HV], go_s[T][OV], eo_s[T][OV];
-    v4sf wg[NI][HV];  /* summed weight rows of each input group */
+    v4sf hcs[T][HV];  /* input charge of every step, filled group by group */
     uint32_t hm_s[T];
     double en = 0.0;
     target[label / 4][label % 4] = 1.0f;
-    for (int g = 0; g < ng; g++) {
-        for (int q = 0; q < HV; q++) wg[g][q] = splat(0.0f);
-        for (int k = gs->off[g]; k < gs->off[g + 1]; k++) {
-            const v4sf *w = net->w0[gs->mem[k]];
-            for (int q = 0; q < HV; q++) wg[g][q] += w[q];
+    for (int t = 0; t < T; t++)
+        for (int q = 0; q < HV; q++) hcs[t][q] = net->b0[q];
+    for (int g = 0; g < ng; g++) {  /* one loop per group, not per step: fewer mispredicted loop exits */
+        v4sf w[HV] = {0};
+        for (int k = gs->off[g]; k < gs->off[g + 1]; k++)
+            for (int q = 0; q < HV; q++) w[q] += net->w0[gs->mem[k]][q];
+        for (uint32_t m = gs->train[g]; m; m &= m - 1) {
+            v4sf *h = hcs[__builtin_ctz(m)];
+            for (int q = 0; q < HV; q++) h[q] += w[q];
         }
     }
 
     for (int t = 0; t < T; t++) {
-        v4sf hc[HV];
-        for (int q = 0; q < HV; q++) hc[q] = net->b0[q];
-        for (uint64_t m = gs->fire[t]; m; m &= m - 1) {
-            const v4sf *w = wg[__builtin_ctzll(m)];
-            for (int q = 0; q < HV; q++) hc[q] += w[q];
-        }
+        const v4sf *hc = hcs[t];
         v4si bits = {0};
         for (int q = 0; q < HV; q++) {
             v4sf up = pv[q] + hc[q];
@@ -226,7 +227,8 @@ static void sample_grad(const Net *net, const Groups *gs, int label, v4sf *g0, v
         v4sf msg[HV] = {0};
 #define MSG_ROW(k) for (int q = 0; q < HV; q++) msg[q] += net->w1t[k][q] * mo[(k) / 4][(k) % 4]
         MSG_ROW(0); MSG_ROW(1); MSG_ROW(2); MSG_ROW(3); MSG_ROW(4); MSG_ROW(5);
-        MSG_ROW(6); MSG_ROW(7); MSG_ROW(8); MSG_ROW(9); MSG_ROW(10); MSG_ROW(11);
+        MSG_ROW(6); MSG_ROW(7); MSG_ROW(8); MSG_ROW(9);
+        if (net->O > 10) { MSG_ROW(10); MSG_ROW(11); }
 #undef MSG_ROW
         for (int q = 0; q < HV; q++) {
             v4sf f = GN * msg[q] - LK * eh[q];
@@ -238,18 +240,13 @@ static void sample_grad(const Net *net, const Groups *gs, int label, v4sf *g0, v
 
     v4sf epsh[HV] = {0}, beth[HV] = {0}, sumh[HV] = {0};
     v4sf epso[OV] = {0}, beto[OV] = {0}, sumo[OV] = {0};
-    v4sf bg[NI][HV];  /* summed beta of each input group over the steps it fired */
-    for (int g = 0; g < ng; g++)
-        for (int q = 0; q < HV; q++) bg[g][q] = splat(0.0f);
+    v4sf bt[T][HV];  /* hidden beta of every step, picked up group by group afterwards */
     for (int t = T - 1; t >= 0; t--) {
         for (int q = 0; q < HV; q++) {
             epsh[q] += A * (eh_s[t][q] - epsh[q]);
             beth[q] += gp_s[t][q] * (epsh[q] - beth[q]);
             sumh[q] += beth[q];
-        }
-        for (uint64_t m = gs->fire[t]; m; m &= m - 1) {
-            v4sf *row = bg[__builtin_ctzll(m)];
-            for (int q = 0; q < HV; q++) row[q] += beth[q];
+            bt[t][q] = beth[q];
         }
         for (int r = 0; r < OV; r++) {
             epso[r] += A * (eo_s[t][r] - epso[r]);
@@ -261,20 +258,24 @@ static void sample_grad(const Net *net, const Groups *gs, int label, v4sf *g0, v
             for (int r = 0; r < OV; r++) row[r] += beto[r];
         }
     }
-    for (int g = 0; g < ng; g++)
+    for (int g = 0; g < ng; g++) {
+        v4sf s[HV] = {0};
+        for (uint32_t m = gs->train[g]; m; m &= m - 1)
+            for (int q = 0; q < HV; q++) s[q] += bt[__builtin_ctz(m)][q];
         for (int k = gs->off[g]; k < gs->off[g + 1]; k++) {
             v4sf *row = g0 + gs->mem[k] * HV;
-            for (int q = 0; q < HV; q++) row[q] += bg[g][q];
+            for (int q = 0; q < HV; q++) row[q] += s[q];
         }
+    }
     for (int q = 0; q < HV; q++) g0[NI * HV + q] += sumh[q];
     for (int r = 0; r < OV; r++) g1[NH * OV + r] += sumo[r];
 }
 
 /* ------------------------------------------------------------ threads
    A batch is cut into NCHUNK fixed chunks of samples. Threads claim chunks one
-   at a time, so a thread that loses its core to another process (the judge's
-   NumPy worker threads keep spinning for a while after it scores a run) just
-   does fewer chunks instead of holding everyone up. Each chunk adds into its
+   at a time, so a thread that loses its core to another process (for example
+   the judge's NumPy worker threads after it scores a run) just does fewer
+   chunks instead of holding everyone up. Each chunk adds into its
    own buffer and the buffers are summed in chunk order, so the result does not
    depend on which thread did which chunk: a run is reproducible. The sum and
    the weight update are cut into pieces that threads claim the same way.
@@ -282,17 +283,26 @@ static void sample_grad(const Net *net, const Groups *gs, int label, v4sf *g0, v
    less than waking a sleeping thread. The claim counters carry the batch
    number, so a thread that wakes up late cannot take work from the next batch. */
 #define MAXT 32
+#ifndef NCHUNK
 #define NCHUNK 12
+#endif
 #define NPIECE 8
 #define G0N ((NI + 1) * HV)  /* w0 rows then b0, the same layout as Net.w0, Net.b0 */
 #define G1N ((NH + 1) * OV)  /* w1 rows then b1 */
 #define GN (G0N + G1N)
 
+#define ENC_CHUNKS 48
+enum { JOB_TRAIN, JOB_ENCODE };
+
 typedef struct {
+    int job;
     Net *net;
     const int *idx, *labels;
     const Groups *groups;
     int n, want_energy, nthreads;
+    const double *enc_x;  /* JOB_ENCODE: n rows of enc_dim pixels into enc_out */
+    int enc_dim;
+    Groups *enc_out;
     double energy[NCHUNK];
     atomic_int gen, quit, chunks_done, pieces_done;
     atomic_ullong chunk_next, piece_next;  /* batch number << 32 | next index */
@@ -343,8 +353,23 @@ static void do_piece(int p) {
     }
 }
 
+static void do_encode(int c) {
+    float row[NI];
+    for (int s = c * pool.n / ENC_CHUNKS; s < (c + 1) * pool.n / ENC_CHUNKS; s++) {
+        for (int i = 0; i < pool.enc_dim; i++) row[i] = (float)pool.enc_x[(size_t)s * pool.enc_dim + i];
+        encode(row, pool.enc_dim, pool.enc_out + s);
+    }
+}
+
 static void work(uint32_t gen) {
     int c, p;
+    if (pool.job == JOB_ENCODE) {
+        while ((c = claim(&pool.chunk_next, gen, ENC_CHUNKS)) >= 0) {
+            do_encode(c);
+            atomic_fetch_add_explicit(&pool.chunks_done, 1, memory_order_release);
+        }
+        return;
+    }
     while ((c = claim(&pool.chunk_next, gen, NCHUNK)) >= 0) {
         do_chunk(c);
         atomic_fetch_add_explicit(&pool.chunks_done, 1, memory_order_release);
@@ -377,12 +402,12 @@ static void thread_start(int tid) { CloseHandle(CreateThread(NULL, 0, thread_mai
 static int cpu_count(void) { SYSTEM_INFO si; GetSystemInfo(&si); return (int)si.dwNumberOfProcessors; }
 #else
 static void *thread_main(void *arg) { worker((int)(intptr_t)arg); return NULL; }
+static int cpu_count(void) { return (int)sysconf(_SC_NPROCESSORS_ONLN); }
 static void thread_start(int tid) {
     pthread_t th;
     pthread_create(&th, NULL, thread_main, (void *)(intptr_t)tid);
     pthread_detach(th);
 }
-static int cpu_count(void) { return (int)sysconf(_SC_NPROCESSORS_ONLN); }
 #endif
 
 /* Threads: PCSNN_THREADS if set, else one per online CPU (6 on the judging Orin). */
@@ -405,6 +430,7 @@ static void pool_stop(void) {
 static double train_batch(Net *net, const int *idx, int n, const Groups *groups,
                           const int *labels, int want_energy) {
     const uint32_t g = (uint32_t)atomic_load_explicit(&pool.gen, memory_order_relaxed) + 1;
+    pool.job = JOB_TRAIN;
     pool.net = net; pool.idx = idx; pool.n = n; pool.groups = groups; pool.labels = labels;
     pool.want_energy = want_energy;
     atomic_store_explicit(&pool.chunks_done, 0, memory_order_relaxed);
@@ -593,13 +619,17 @@ static void net_write(FILE *f, const Net *net, const char *prefix) {
     free(buf);
 }
 
+/* Input spike groups of every sample, spread over the thread pool (pool_start first). */
 static Groups *encode_all(const Arr *x, int n, int I) {
     Groups *gs = malloc(sizeof(Groups) * (size_t)n);
-    float row[NI];
-    for (int s = 0; s < n; s++) {
-        for (int i = 0; i < I; i++) row[i] = (float)x->v[(size_t)s * I + i];
-        encode(row, I, gs + s);
-    }
+    const uint32_t g = (uint32_t)atomic_load_explicit(&pool.gen, memory_order_relaxed) + 1;
+    pool.job = JOB_ENCODE;
+    pool.n = n; pool.enc_x = x->v; pool.enc_dim = I; pool.enc_out = gs;
+    atomic_store_explicit(&pool.chunks_done, 0, memory_order_relaxed);
+    atomic_store_explicit(&pool.chunk_next, (unsigned long long)g << 32, memory_order_relaxed);
+    atomic_store_explicit(&pool.gen, (int)g, memory_order_release);
+    work(g);
+    while (atomic_load_explicit(&pool.chunks_done, memory_order_acquire) < ENC_CHUNKS) relax();
     return gs;
 }
 
@@ -612,10 +642,10 @@ static void cmd_run(const char *in_path, const char *out_path) {
     Arr *order = get(&as, "epoch_order");
     const int ntrain = xt->dims[0], nval = xv->dims[0], I = net->I;
     const int epochs = order->dims[0], per = order->dims[1];
+    pool_start();
     Groups *mt = encode_all(xt, ntrain, I), *mv = encode_all(xv, nval, I);
     int *labels = malloc(sizeof(int) * ntrain), *idx = malloc(sizeof(int) * per);
     for (int s = 0; s < ntrain; s++) labels[s] = (int)yt->v[s];
-    pool_start();
     for (int e = 0; e < epochs; e++) {
         for (int s = 0; s < per; s++) idx[s] = (int)order->v[(size_t)e * per + s];
         for (int start = 0; start < per; start += BATCH) {
@@ -690,10 +720,10 @@ static void cmd_check(const char *in_path, const char *out_path) {
     Net *net = net_load(&as, "");
     Arr *x = get(&as, "small_x"), *y = get(&as, "small_y");
     const int n = x->dims[0];
+    pool_start();
     Groups *masks = encode_all(x, n, net->I);
     int labels[BATCH], idx[BATCH];
     for (int s = 0; s < n; s++) { labels[s] = (int)y->v[s]; idx[s] = s; }
-    pool_start();
     double energy = train_batch(net, idx, n, masks, labels, 1);
     pool_stop();
     float e = (float)energy;
