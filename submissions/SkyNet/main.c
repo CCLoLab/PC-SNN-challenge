@@ -7,7 +7,12 @@
 
    Model and rules: docs/causal_pc_math.md. Differences from the reference
    implementation, all allowed by docs/contest.md:
-   - float32 arithmetic.
+   - float32 arithmetic, written with 4-lane vector types (GCC/Clang vector
+     extensions; NEON on the Orin).
+   - Every network is padded to 64 inputs, 32 hidden and 16 outputs, so the
+     small check network and the contest network run the same fixed-size code.
+     Padded units have zero weights and bias: they never fire, their errors
+     stay 0 and so do their gradients.
    - The weight gradient is gathered backward in time after each sample's
      32 forward steps instead of keeping a per-synapse eligibility trace.
      For synapse i->j the eligibility recursion only decays through the
@@ -35,11 +40,16 @@
 #include <pthread.h>
 #include <unistd.h>
 #endif
+#if defined(__aarch64__)
+#include <arm_neon.h>
+#endif
 
 #define T 32       /* time steps per sample */
-#define MAXI 64    /* spikes of a layer are kept as one 64-bit mask per step */
-#define MAXH 64
-#define OP 16      /* output rows are padded to 16 lanes */
+#define NI 64      /* padded sizes; input spikes of a step fit one 64-bit mask */
+#define NH 32
+#define NO 12      /* 10 outputs fit in three 4-lane vectors */
+#define HV (NH / 4)
+#define OV (NO / 4)
 #define TEACHER_EVERY 4
 #define GAIN 8.0f
 #define LEAK 0.25f
@@ -48,157 +58,247 @@
 #define BATCH 64
 #define LR 1.0f
 
-typedef float real;
-static real ALPHA;
+typedef float v4sf __attribute__((vector_size(16)));
+typedef int32_t v4si __attribute__((vector_size(16)));
 
-/* Padded outputs (index >= O) have zero weights and bias, so they never fire,
-   their error stays 0 and their gradient is 0. */
+static float ALPHA;
+
 typedef struct {
-    int I, H, O;
-    real *w0, *b0;  /* I x H, H */
-    real *w1, *b1;  /* H x OP, OP */
-    real *w1t;      /* O x H copy of w1, for the feedback */
+    int I, H, O;              /* real sizes */
+    v4sf w0[NI][HV], b0[HV];  /* input -> hidden */
+    v4sf w1[NH][OV], b1[OV];  /* hidden -> output */
+    v4sf w1t[NO][HV];         /* w1 transposed, for the feedback */
 } Net;
 
-static inline real slope(real u) {
-    real d = 1.0f + fabsf(u - 1.0f) * 2.0f;
+static inline v4sf splat(float s) { return (v4sf){s, s, s, s}; }
+static inline v4sf select_v(v4si m, v4sf a, v4sf b) { return (v4sf)(((v4si)a & m) | ((v4si)b & ~m)); }
+static inline v4sf spike_v(v4si m) { return (v4sf)(m & (v4si)splat(1.0f)); }
+
+/* 1/d for d >= 1. On ARM: reciprocal estimate and two Newton steps (float precision,
+   cheaper than a vector divide on the Cortex-A78). Elsewhere: a plain divide. */
+static inline v4sf recip_v(v4sf d) {
+#if defined(__aarch64__)
+    float32x4_t x = (float32x4_t)d, r = vrecpeq_f32(x);
+    r = vmulq_f32(r, vrecpsq_f32(x, r));
+    r = vmulq_f32(r, vrecpsq_f32(x, r));
+    return (v4sf)r;
+#else
+    return splat(1.0f) / d;
+#endif
+}
+
+/* Surrogate slope at the pre-reset voltage u: 0.5 / (1 + |u - 1| / 0.5)^2. */
+static inline v4sf slope_v(v4sf u) {
+    const v4si absmask = {0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff};
+    v4sf d = splat(1.0f) + (v4sf)((v4si)(u - splat(1.0f)) & absmask) * splat(2.0f);
+    return splat(0.5f) * recip_v(d * d);
+}
+static inline float slope(float u) {
+    float d = 1.0f + fabsf(u - 1.0f) * 2.0f;
     return 0.5f / (d * d);
 }
 
-/* Spikes of the input IF neurons for one sample, as bit masks per step.
-   0.5 * x is a multiple of 1/32 for these pixels, so float32 is exact. */
-static void encode(const real *x, int I, uint64_t *mask) {
-    real v[MAXI] = {0};
-    for (int t = 0; t < T; t++) {
-        uint64_t m = 0;
+/* bit 4q+l of a hidden spike mask is lane l of vector q */
+static const v4si BITS[HV] = {
+    {1 << 0, 1 << 1, 1 << 2, 1 << 3}, {1 << 4, 1 << 5, 1 << 6, 1 << 7},
+    {1 << 8, 1 << 9, 1 << 10, 1 << 11}, {1 << 12, 1 << 13, 1 << 14, 1 << 15},
+    {1 << 16, 1 << 17, 1 << 18, 1 << 19}, {1 << 20, 1 << 21, 1 << 22, 1 << 23},
+    {1 << 24, 1 << 25, 1 << 26, 1 << 27}, {1 << 28, 1 << 29, 1 << 30, (int32_t)(1u << 31)}};
+
+/* Input spikes of one sample, grouped. Inputs with the same 32-step spike train
+   (pixels of equal brightness) form one group: a group's weight rows can be
+   summed before the time loop, and its gradient summed before it is handed
+   back to each member. Groups are found by comparing spike trains, not pixel
+   values, so this is exact for any input. */
+typedef struct {
+    uint64_t fire[T];    /* bit g: group g fires at step t */
+    uint8_t ng;          /* number of groups with at least one spike */
+    uint8_t off[NI + 1]; /* members of group g: mem[off[g]] .. mem[off[g+1]-1] */
+    uint8_t mem[NI];
+} Groups;
+
+/* 0.5 * x is a multiple of 1/32 for these pixels, so float32 is exact. */
+static void encode(const float *x, int I, Groups *gs) {
+    float v[NI] = {0};
+    uint32_t train[NI] = {0}, pat[NI];
+    int group_of[NI], count[NI] = {0}, ng = 0;
+    for (int t = 0; t < T; t++)
         for (int i = 0; i < I; i++) {
-            real u = v[i] + INPUT_GAIN * x[i];
-            if (u >= 1.0f) { m |= 1ull << i; u -= 1.0f; }
+            float u = v[i] + INPUT_GAIN * x[i];
+            if (u >= 1.0f) { train[i] |= 1u << t; u -= 1.0f; }
             v[i] = u;
         }
-        mask[t] = m;
+    for (int i = 0; i < I; i++) {
+        group_of[i] = -1;
+        if (!train[i]) continue;
+        int g = 0;
+        while (g < ng && pat[g] != train[i]) g++;
+        if (g == ng) pat[ng++] = train[i];
+        group_of[i] = g;
+        count[g]++;
+    }
+    gs->ng = (uint8_t)ng;
+    gs->off[0] = 0;
+    for (int g = 0; g < ng; g++) gs->off[g + 1] = (uint8_t)(gs->off[g] + count[g]);
+    int fill[NI];
+    for (int g = 0; g < ng; g++) fill[g] = gs->off[g];
+    for (int i = 0; i < I; i++)
+        if (group_of[i] >= 0) gs->mem[fill[group_of[i]]++] = (uint8_t)i;
+    for (int t = 0; t < T; t++) {
+        uint64_t m = 0;
+        for (int g = 0; g < ng; g++) m |= (uint64_t)((pat[g] >> t) & 1u) << g;
+        gs->fire[t] = m;
     }
 }
 
 /* One sample: 32 forward steps, then the backward gradient sums.
-   g0: (I+1) x H and g1: (H+1) x OP; the last row is the bias.
+   g0: (NI+1) x HV and g1: (NH+1) x OV vectors; the last row is the bias.
    Adds sum_k a_k beta_k (= sum_t e_t lambda_t); the gradient is minus this. */
-static inline __attribute__((always_inline)) void sample_grad(
-    const int I, const int H, const int O, const Net *net, const uint64_t *in, int label,
-    real *g0, real *g1, double *energy)
-{
-    const real a = ALPHA, b = 1.0f - ALPHA;
-    real pv[MAXH] = {0}, rv[MAXH] = {0}, eh[MAXH] = {0}, fb[MAXH] = {0};
-    real ov[OP] = {0}, eo[OP] = {0};
-    real gp_s[T][MAXH], eh_s[T][MAXH], go_s[T][OP], eo_s[T][OP];
-    uint64_t hm_s[T];
+static void sample_grad(const Net *net, const Groups *gs, int label, v4sf *g0, v4sf *g1, double *energy) {
+    const v4sf A = splat(ALPHA), ONE = splat(1.0f);
+    const v4sf LO = splat(-CLIP), HI = splat(CLIP), GN = splat(GAIN), LK = splat(LEAK);
+    const int ng = gs->ng;
+    v4sf pv[HV] = {0}, rv[HV] = {0}, eh[HV] = {0}, fb[HV] = {0};
+    v4sf ov[OV] = {0}, eo[OV] = {0}, target[OV] = {0};
+    v4sf gp_s[T][HV], eh_s[T][HV], go_s[T][OV], eo_s[T][OV];
+    v4sf wg[NI][HV];  /* summed weight rows of each input group */
+    uint32_t hm_s[T];
     double en = 0.0;
+    target[label / 4][label % 4] = 1.0f;
+    for (int g = 0; g < ng; g++) {
+        for (int q = 0; q < HV; q++) wg[g][q] = splat(0.0f);
+        for (int k = gs->off[g]; k < gs->off[g + 1]; k++) {
+            const v4sf *w = net->w0[gs->mem[k]];
+            for (int q = 0; q < HV; q++) wg[g][q] += w[q];
+        }
+    }
 
     for (int t = 0; t < T; t++) {
-        real hc[MAXH];
-        for (int j = 0; j < H; j++) hc[j] = net->b0[j];
-        for (uint64_t m = in[t]; m; m &= m - 1) {
-            const real *w = net->w0 + __builtin_ctzll(m) * H;
-            for (int j = 0; j < H; j++) hc[j] += w[j];
+        v4sf hc[HV];
+        for (int q = 0; q < HV; q++) hc[q] = net->b0[q];
+        for (uint64_t m = gs->fire[t]; m; m &= m - 1) {
+            const v4sf *w = wg[__builtin_ctzll(m)];
+            for (int q = 0; q < HV; q++) hc[q] += w[q];
         }
-        real sr[MAXH];
-        for (int j = 0; j < H; j++) {
-            real up = pv[j] + hc[j];
-            real sp = up >= 1.0f ? 1.0f : 0.0f;
-            pv[j] = up - sp;
-            gp_s[t][j] = slope(up);
-            real ur = rv[j] + hc[j] + fb[j];
-            real s = ur >= 1.0f ? 1.0f : 0.0f;
-            rv[j] = ur - s;
-            sr[j] = s;
-            eh[j] += a * ((s - sp) - eh[j]);
-            eh_s[t][j] = eh[j];
+        v4si bits = {0};
+        for (int q = 0; q < HV; q++) {
+            v4sf up = pv[q] + hc[q];
+            v4sf sp = spike_v(up >= ONE);
+            pv[q] = up - sp;
+            gp_s[t][q] = slope_v(up);
+            v4sf ur = rv[q] + hc[q] + fb[q];
+            v4si fired = ur >= ONE;
+            v4sf sr = spike_v(fired);
+            rv[q] = ur - sr;
+            eh[q] += A * ((sr - sp) - eh[q]);
+            eh_s[t][q] = eh[q];
+            bits |= fired & BITS[q];
         }
-        uint64_t hm = 0;
-        for (int j = 0; j < H; j++) hm |= (uint64_t)(sr[j] > 0.5f) << j;
+        const uint32_t hm = (uint32_t)(bits[0] | bits[1] | bits[2] | bits[3]);
         hm_s[t] = hm;
 
-        real q[OP], mo[OP];
-        for (int k = 0; k < OP; k++) q[k] = net->b1[k];
-        for (uint64_t m = hm; m; m &= m - 1) {
-            const real *w = net->w1 + __builtin_ctzll(m) * OP;
-            for (int k = 0; k < OP; k++) q[k] += w[k];
+        v4sf qo[OV], mo[OV];
+        for (int r = 0; r < OV; r++) qo[r] = net->b1[r];
+        for (uint32_t m = hm; m; m &= m - 1) {
+            const v4sf *w = net->w1[__builtin_ctz(m)];
+            for (int r = 0; r < OV; r++) qo[r] += w[r];
         }
         const int teach = (t % TEACHER_EVERY) == TEACHER_EVERY - 1;
-        for (int k = 0; k < OP; k++) {
-            real uo = ov[k] + q[k];
-            real so = uo >= 1.0f ? 1.0f : 0.0f;
-            ov[k] = uo - so;
-            real target = (teach && k == label) ? 1.0f : 0.0f;
-            eo[k] += a * ((target - so) - eo[k]);
-            eo_s[t][k] = eo[k];
-            real g = slope(uo);
-            go_s[t][k] = g;
-            mo[k] = eo[k] * g;
+        for (int r = 0; r < OV; r++) {
+            v4sf uo = ov[r] + qo[r];
+            v4sf so = spike_v(uo >= ONE);
+            ov[r] = uo - so;
+            v4sf tg = teach ? target[r] : splat(0.0f);
+            eo[r] += A * ((tg - so) - eo[r]);
+            eo_s[t][r] = eo[r];
+            v4sf g = slope_v(uo);
+            go_s[t][r] = g;
+            mo[r] = eo[r] * g;
         }
         if (energy) {
-            double s2 = 0.0;
-            for (int j = 0; j < H; j++) s2 += (double)eh[j] * eh[j];
-            for (int k = 0; k < OP; k++) s2 += (double)eo[k] * eo[k];
-            en += 0.5 * s2;
+            v4sf s2 = splat(0.0f);
+            for (int q = 0; q < HV; q++) s2 += eh[q] * eh[q];
+            for (int r = 0; r < OV; r++) s2 += eo[r] * eo[r];
+            en += 0.5 * ((double)s2[0] + s2[1] + s2[2] + s2[3]);
         }
-        real msg[MAXH];
-        for (int j = 0; j < H; j++) msg[j] = 0.0f;
-        for (int k = 0; k < O; k++) {
-            const real *w = net->w1t + k * H;
-            for (int j = 0; j < H; j++) msg[j] += mo[k] * w[j];
-        }
-        for (int j = 0; j < H; j++) {
-            real f = GAIN * msg[j] - LEAK * eh[j];
-            fb[j] = f < -CLIP ? -CLIP : (f > CLIP ? CLIP : f);
+        /* feedback message through w1 transposed; rows >= O are zero. Unrolled so that
+           each output's error is a constant lane (one multiply-add by element on ARM). */
+        v4sf msg[HV] = {0};
+#define MSG_ROW(k) for (int q = 0; q < HV; q++) msg[q] += net->w1t[k][q] * mo[(k) / 4][(k) % 4]
+        MSG_ROW(0); MSG_ROW(1); MSG_ROW(2); MSG_ROW(3); MSG_ROW(4); MSG_ROW(5);
+        MSG_ROW(6); MSG_ROW(7); MSG_ROW(8); MSG_ROW(9); MSG_ROW(10); MSG_ROW(11);
+#undef MSG_ROW
+        for (int q = 0; q < HV; q++) {
+            v4sf f = GN * msg[q] - LK * eh[q];
+            f = select_v(f < LO, LO, f);
+            fb[q] = select_v(f > HI, HI, f);
         }
     }
     if (energy) *energy += en;
 
-    real epsh[MAXH] = {0}, beth[MAXH] = {0}, epso[OP] = {0}, beto[OP] = {0};
+    v4sf epsh[HV] = {0}, beth[HV] = {0}, sumh[HV] = {0};
+    v4sf epso[OV] = {0}, beto[OV] = {0}, sumo[OV] = {0};
+    v4sf bg[NI][HV];  /* summed beta of each input group over the steps it fired */
+    for (int g = 0; g < ng; g++)
+        for (int q = 0; q < HV; q++) bg[g][q] = splat(0.0f);
     for (int t = T - 1; t >= 0; t--) {
-        for (int j = 0; j < H; j++) {
-            epsh[j] = a * eh_s[t][j] + b * epsh[j];
-            real g = gp_s[t][j];
-            beth[j] = g * epsh[j] + (1.0f - g) * beth[j];
+        for (int q = 0; q < HV; q++) {
+            epsh[q] += A * (eh_s[t][q] - epsh[q]);
+            beth[q] += gp_s[t][q] * (epsh[q] - beth[q]);
+            sumh[q] += beth[q];
         }
-        for (uint64_t m = in[t]; m; m &= m - 1) {
-            real *row = g0 + __builtin_ctzll(m) * H;
-            for (int j = 0; j < H; j++) row[j] += beth[j];
+        for (uint64_t m = gs->fire[t]; m; m &= m - 1) {
+            v4sf *row = bg[__builtin_ctzll(m)];
+            for (int q = 0; q < HV; q++) row[q] += beth[q];
         }
-        real *brow = g0 + I * H;
-        for (int j = 0; j < H; j++) brow[j] += beth[j];
-        for (int k = 0; k < OP; k++) {
-            epso[k] = a * eo_s[t][k] + b * epso[k];
-            real g = go_s[t][k];
-            beto[k] = g * epso[k] + (1.0f - g) * beto[k];
+        for (int r = 0; r < OV; r++) {
+            epso[r] += A * (eo_s[t][r] - epso[r]);
+            beto[r] += go_s[t][r] * (epso[r] - beto[r]);
+            sumo[r] += beto[r];
         }
-        for (uint64_t m = hm_s[t]; m; m &= m - 1) {
-            real *row = g1 + __builtin_ctzll(m) * OP;
-            for (int k = 0; k < OP; k++) row[k] += beto[k];
+        for (uint32_t m = hm_s[t]; m; m &= m - 1) {
+            v4sf *row = g1 + __builtin_ctz(m) * OV;
+            for (int r = 0; r < OV; r++) row[r] += beto[r];
         }
-        real *orow = g1 + H * OP;
-        for (int k = 0; k < OP; k++) orow[k] += beto[k];
     }
+    for (int g = 0; g < ng; g++)
+        for (int k = gs->off[g]; k < gs->off[g + 1]; k++) {
+            v4sf *row = g0 + gs->mem[k] * HV;
+            for (int q = 0; q < HV; q++) row[q] += bg[g][q];
+        }
+    for (int q = 0; q < HV; q++) g0[NI * HV + q] += sumh[q];
+    for (int r = 0; r < OV; r++) g1[NH * OV + r] += sumo[r];
 }
 
 /* ------------------------------------------------------------ threads
-   Each batch is split into fixed contiguous slices, one per thread, and the
-   slices' gradients are added in thread order, so a run is reproducible for a
-   given thread count. Threads spin between batches: a batch takes tens of
-   microseconds, less than waking a sleeping thread. */
+   A batch is cut into NCHUNK fixed chunks of samples. Threads claim chunks one
+   at a time, so a thread that loses its core to another process (the judge's
+   NumPy worker threads keep spinning for a while after it scores a run) just
+   does fewer chunks instead of holding everyone up. Each chunk adds into its
+   own buffer and the buffers are summed in chunk order, so the result does not
+   depend on which thread did which chunk: a run is reproducible. The sum and
+   the weight update are cut into pieces that threads claim the same way.
+   Threads spin between batches: a batch takes about a hundred microseconds,
+   less than waking a sleeping thread. The claim counters carry the batch
+   number, so a thread that wakes up late cannot take work from the next batch. */
 #define MAXT 32
+#define NCHUNK 12
+#define NPIECE 8
+#define G0N ((NI + 1) * HV)  /* w0 rows then b0, the same layout as Net.w0, Net.b0 */
+#define G1N ((NH + 1) * OV)  /* w1 rows then b1 */
+#define GN (G0N + G1N)
 
 typedef struct {
     Net *net;
     const int *idx, *labels;
-    const uint64_t *masks;
+    const Groups *groups;
     int n, want_energy, nthreads;
-    real *g0[MAXT], *g1[MAXT];
-    double energy[MAXT];
-    atomic_int gen, done, quit;
+    double energy[NCHUNK];
+    atomic_int gen, quit, chunks_done, pieces_done;
+    atomic_ullong chunk_next, piece_next;  /* batch number << 32 | next index */
 } Pool;
 static Pool pool;
+static v4sf grad_buf[NCHUNK][GN];
 
 static inline void relax(void) {
 #if defined(__x86_64__) || defined(__i386__)
@@ -208,37 +308,66 @@ static inline void relax(void) {
 #endif
 }
 
-static inline __attribute__((always_inline)) void slice_dims(const int I, const int H, const int O, int tid) {
-    const int lo = tid * pool.n / pool.nthreads, hi = (tid + 1) * pool.n / pool.nthreads;
-    real *g0 = pool.g0[tid], *g1 = pool.g1[tid];
-    double en = 0.0;
-    memset(g0, 0, sizeof(real) * (I + 1) * H);
-    memset(g1, 0, sizeof(real) * (H + 1) * OP);
-    for (int s = lo; s < hi; s++) {
-        const int row = pool.idx[s];
-        sample_grad(I, H, O, pool.net, pool.masks + (size_t)row * T, pool.labels[row], g0, g1,
-                    pool.want_energy ? &en : NULL);
+/* Next index of a counter for batch gen, or -1 when it is used up or belongs to another batch. */
+static int claim(atomic_ullong *ctr, uint32_t gen, int limit) {
+    unsigned long long v = atomic_load_explicit(ctr, memory_order_acquire);
+    for (;;) {
+        if ((uint32_t)(v >> 32) != gen || (int)(uint32_t)v >= limit) return -1;
+        if (atomic_compare_exchange_weak_explicit(ctr, &v, v + 1, memory_order_acq_rel, memory_order_acquire))
+            return (int)(uint32_t)v;
     }
-    pool.energy[tid] = en;
 }
 
-static void slice(int tid) {
-    const Net *net = pool.net;
-    if (net->I == 64 && net->H == 32 && net->O == 10)  /* the contest size, specialised */
-        slice_dims(64, 32, 10, tid);
-    else
-        slice_dims(net->I, net->H, net->O, tid);
+static void do_chunk(int c) {
+    const int lo = c * pool.n / NCHUNK, hi = (c + 1) * pool.n / NCHUNK;
+    v4sf *g = grad_buf[c];
+    double en = 0.0;
+    memset(g, 0, sizeof(grad_buf[0]));
+    for (int s = lo; s < hi; s++) {
+        const int row = pool.idx[s];
+        sample_grad(pool.net, pool.groups + row, pool.labels[row], g, g + G0N, pool.want_energy ? &en : NULL);
+    }
+    pool.energy[c] = en;
+}
+
+/* Sum the chunk buffers over one piece of the gradient and apply it to the weights. */
+static void do_piece(int p) {
+    const int lo = p * GN / NPIECE, hi = (p + 1) * GN / NPIECE;
+    const v4sf scale = splat(LR / (float)(pool.n * T));
+    v4sf *w0 = &pool.net->w0[0][0], *w1 = &pool.net->w1[0][0];
+    for (int v = lo; v < hi; v++) {
+        v4sf s = grad_buf[0][v];
+        for (int c = 1; c < NCHUNK; c++) s += grad_buf[c][v];
+        if (v < G0N) w0[v] += scale * s;
+        else w1[v - G0N] += scale * s;
+    }
+}
+
+static void work(uint32_t gen) {
+    int c, p;
+    while ((c = claim(&pool.chunk_next, gen, NCHUNK)) >= 0) {
+        do_chunk(c);
+        atomic_fetch_add_explicit(&pool.chunks_done, 1, memory_order_release);
+    }
+    while (atomic_load_explicit(&pool.chunks_done, memory_order_acquire) < NCHUNK) {
+        if ((uint32_t)atomic_load_explicit(&pool.gen, memory_order_acquire) != gen) return;
+        relax();
+    }
+    while ((p = claim(&pool.piece_next, gen, NPIECE)) >= 0) {
+        do_piece(p);
+        atomic_fetch_add_explicit(&pool.pieces_done, 1, memory_order_release);
+    }
 }
 
 static void worker(int tid) {
-    int seen = 0;
+    (void)tid;
+    uint32_t seen = 0;
     for (;;) {
-        int g;
-        while ((g = atomic_load_explicit(&pool.gen, memory_order_acquire)) == seen) relax();
+        uint32_t g;
+        while ((g = (uint32_t)atomic_load_explicit(&pool.gen, memory_order_acquire)) == seen) relax();
         seen = g;
         if (atomic_load_explicit(&pool.quit, memory_order_acquire)) return;
-        slice(tid);
-        atomic_fetch_add_explicit(&pool.done, 1, memory_order_release);
+        work(g);
     }
 }
 
@@ -263,10 +392,6 @@ static void pool_start(void) {
     if (n < 1) n = 1;
     if (n > MAXT) n = MAXT;
     pool.nthreads = n;
-    for (int t = 0; t < n; t++) {
-        pool.g0[t] = malloc(sizeof(real) * (MAXI + 1) * MAXH);
-        pool.g1[t] = malloc(sizeof(real) * (MAXH + 1) * OP);
-    }
     for (int t = 1; t < n; t++) thread_start(t);
 }
 
@@ -275,75 +400,68 @@ static void pool_stop(void) {
     atomic_fetch_add_explicit(&pool.gen, 1, memory_order_release);
 }
 
-/* One SGD step on a batch. idx: sample rows; masks: input spikes per sample.
+/* One SGD step on a batch. idx: sample rows; groups: input spikes per sample.
    Returns the PC energy of the batch when want_energy is set. */
-static double train_batch(Net *net, const int *idx, int n, const uint64_t *masks,
+static double train_batch(Net *net, const int *idx, int n, const Groups *groups,
                           const int *labels, int want_energy) {
-    const int I = net->I, H = net->H, O = net->O, nt = pool.nthreads;
-    pool.net = net; pool.idx = idx; pool.n = n; pool.masks = masks; pool.labels = labels;
+    const uint32_t g = (uint32_t)atomic_load_explicit(&pool.gen, memory_order_relaxed) + 1;
+    pool.net = net; pool.idx = idx; pool.n = n; pool.groups = groups; pool.labels = labels;
     pool.want_energy = want_energy;
-    if (nt > 1) {
-        atomic_store_explicit(&pool.done, 0, memory_order_relaxed);
-        atomic_fetch_add_explicit(&pool.gen, 1, memory_order_release);
-    }
-    slice(0);
-    while (atomic_load_explicit(&pool.done, memory_order_acquire) < nt - 1) relax();
+    atomic_store_explicit(&pool.chunks_done, 0, memory_order_relaxed);
+    atomic_store_explicit(&pool.pieces_done, 0, memory_order_relaxed);
+    atomic_store_explicit(&pool.chunk_next, (unsigned long long)g << 32, memory_order_relaxed);
+    atomic_store_explicit(&pool.piece_next, (unsigned long long)g << 32, memory_order_relaxed);
+    atomic_store_explicit(&pool.gen, (int)g, memory_order_release);
+    work(g);
+    while (atomic_load_explicit(&pool.pieces_done, memory_order_acquire) < NPIECE) relax();
 
-    real *g0 = pool.g0[0], *g1 = pool.g1[0];
-    double energy = pool.energy[0];
-    for (int t = 1; t < nt; t++) {
-        const real *a0 = pool.g0[t], *a1 = pool.g1[t];
-        for (int i = 0; i < (I + 1) * H; i++) g0[i] += a0[i];
-        for (int i = 0; i < (H + 1) * OP; i++) g1[i] += a1[i];
-        energy += pool.energy[t];
-    }
-    const real scale = LR / (real)(n * T);
-    for (int i = 0; i < I * H; i++) net->w0[i] += scale * g0[i];
-    for (int j = 0; j < H; j++) net->b0[j] += scale * g0[I * H + j];
-    for (int j = 0; j < H; j++)
-        for (int k = 0; k < O; k++) {
-            net->w1[j * OP + k] += scale * g1[j * OP + k];
-            net->w1t[k * H + j] = net->w1[j * OP + k];
-        }
-    for (int k = 0; k < O; k++) net->b1[k] += scale * g1[H * OP + k];
+    double energy = 0.0;
+    for (int c = 0; c < NCHUNK; c++) energy += pool.energy[c];
+    for (int k = 0; k < net->O; k++)
+        for (int j = 0; j < NH; j++) net->w1t[k][j / 4][j % 4] = net->w1[j][k / 4][k % 4];
     return energy / (double)(n * T);
 }
 
 /* Free inference: no teacher, no feedback. counts: n x O output spikes. */
-static void spike_counts(const Net *net, const uint64_t *masks, int n, int *counts) {
-    const int H = net->H, O = net->O;
+static void spike_counts(const Net *net, const Groups *groups, int n, int *counts) {
+    const v4sf ONE = splat(1.0f);
+    v4sf wg[NI][HV];
     for (int s = 0; s < n; s++) {
-        const uint64_t *in = masks + (size_t)s * T;
-        real hv[MAXH] = {0}, ov[OP] = {0};
-        int c[OP] = {0};
+        const Groups *gs = groups + s;
+        v4sf hv[HV] = {0}, ov[OV] = {0}, c[OV] = {0};
+        for (int g = 0; g < gs->ng; g++) {
+            for (int q = 0; q < HV; q++) wg[g][q] = splat(0.0f);
+            for (int k = gs->off[g]; k < gs->off[g + 1]; k++)
+                for (int q = 0; q < HV; q++) wg[g][q] += net->w0[gs->mem[k]][q];
+        }
         for (int t = 0; t < T; t++) {
-            real hc[MAXH];
-            for (int j = 0; j < H; j++) hc[j] = net->b0[j];
-            for (uint64_t m = in[t]; m; m &= m - 1) {
-                const real *w = net->w0 + __builtin_ctzll(m) * H;
-                for (int j = 0; j < H; j++) hc[j] += w[j];
+            v4sf hc[HV];
+            for (int q = 0; q < HV; q++) hc[q] = net->b0[q];
+            for (uint64_t m = gs->fire[t]; m; m &= m - 1) {
+                const v4sf *w = wg[__builtin_ctzll(m)];
+                for (int q = 0; q < HV; q++) hc[q] += w[q];
             }
-            uint64_t hm = 0;
-            for (int j = 0; j < H; j++) {
-                real u = hv[j] + hc[j];
-                real sh = u >= 1.0f ? 1.0f : 0.0f;
-                hv[j] = u - sh;
-                hm |= (uint64_t)(sh > 0.5f) << j;
+            v4si bits = {0};
+            for (int q = 0; q < HV; q++) {
+                v4sf u = hv[q] + hc[q];
+                v4si fired = u >= ONE;
+                hv[q] = u - spike_v(fired);
+                bits |= fired & BITS[q];
             }
-            real q[OP];
-            for (int k = 0; k < OP; k++) q[k] = net->b1[k];
-            for (uint64_t m = hm; m; m &= m - 1) {
-                const real *w = net->w1 + __builtin_ctzll(m) * OP;
-                for (int k = 0; k < OP; k++) q[k] += w[k];
+            v4sf qo[OV];
+            for (int r = 0; r < OV; r++) qo[r] = net->b1[r];
+            for (uint32_t m = (uint32_t)(bits[0] | bits[1] | bits[2] | bits[3]); m; m &= m - 1) {
+                const v4sf *w = net->w1[__builtin_ctz(m)];
+                for (int r = 0; r < OV; r++) qo[r] += w[r];
             }
-            for (int k = 0; k < OP; k++) {
-                real u = ov[k] + q[k];
-                int fired = u >= 1.0f;
-                ov[k] = u - (fired ? 1.0f : 0.0f);
-                c[k] += fired;
+            for (int r = 0; r < OV; r++) {
+                v4sf u = ov[r] + qo[r];
+                v4sf so = spike_v(u >= ONE);
+                ov[r] = u - so;
+                c[r] += so;
             }
         }
-        for (int k = 0; k < O; k++) counts[s * O + k] = c[k];
+        for (int k = 0; k < net->O; k++) counts[s * net->O + k] = (int)c[k / 4][k % 4];
     }
 }
 
@@ -422,78 +540,79 @@ static Arr *get(Arrs *as, const char *name) {
     exit(1);
 }
 
-/* One array in the contest's text format; stride lets a padded row be written unpadded. */
-static void write_arr(FILE *f, const char *name, int ndim, const int *dims, const real *v,
-                      const int *iv, int stride) {
+/* One array in the contest's text format, from floats (v) or ints (iv). */
+static void write_arr(FILE *f, const char *name, int ndim, const int *dims, const float *v, const int *iv) {
     long count = 1, last = 1;
     fprintf(f, "%s", name);
     for (int d = 0; d < ndim; d++) { fprintf(f, " %d", dims[d]); count *= dims[d]; }
     fprintf(f, "\n");
     if (ndim) last = dims[ndim - 1];
-    if (!stride) stride = (int)last;
     for (long i = 0; i < count; i++) {
-        long at = (i / last) * stride + i % last;
-        if (iv) fprintf(f, "%d", iv[at]); else fprintf(f, "%.9g", (double)v[at]);
+        if (iv) fprintf(f, "%d", iv[i]); else fprintf(f, "%.9g", (double)v[i]);
         fputc((i + 1) % last == 0 ? '\n' : ' ', f);
     }
 }
 
-static void net_alloc(Net *net, int I, int H, int O) {
-    if (I > MAXI || H > MAXH || O > OP) { fprintf(stderr, "network too large\n"); exit(1); }
-    net->I = I; net->H = H; net->O = O;
-    net->w0 = calloc((size_t)I * H, sizeof(real)); net->b0 = calloc(H, sizeof(real));
-    net->w1 = calloc((size_t)H * OP, sizeof(real)); net->b1 = calloc(OP, sizeof(real));
-    net->w1t = calloc((size_t)O * H, sizeof(real));
-}
-
-static void net_load(Net *net, Arrs *as, const char *prefix) {
+static Net *net_load(Arrs *as, const char *prefix) {
     char name[64];
     snprintf(name, sizeof name, "%sweight_0", prefix); Arr *w0 = get(as, name);
     snprintf(name, sizeof name, "%sweight_1", prefix); Arr *w1 = get(as, name);
     snprintf(name, sizeof name, "%sbias_0", prefix); Arr *b0 = get(as, name);
     snprintf(name, sizeof name, "%sbias_1", prefix); Arr *b1 = get(as, name);
-    int I = w0->dims[0], H = w0->dims[1], O = w1->dims[1];
-    net_alloc(net, I, H, O);
-    for (long i = 0; i < (long)I * H; i++) net->w0[i] = (real)w0->v[i];
-    for (int j = 0; j < H; j++) net->b0[j] = (real)b0->v[j];
+    const int I = w0->dims[0], H = w0->dims[1], O = w1->dims[1];
+    if (I > NI || H > NH || O > NO) { fprintf(stderr, "network larger than %dx%dx%d\n", NI, NH, NO); exit(1); }
+    Net *net = calloc(1, sizeof(Net));
+    net->I = I; net->H = H; net->O = O;
+    for (int i = 0; i < I; i++)
+        for (int j = 0; j < H; j++) net->w0[i][j / 4][j % 4] = (float)w0->v[i * H + j];
+    for (int j = 0; j < H; j++) net->b0[j / 4][j % 4] = (float)b0->v[j];
     for (int j = 0; j < H; j++)
         for (int k = 0; k < O; k++) {
-            net->w1[j * OP + k] = (real)w1->v[j * O + k];
-            net->w1t[k * H + j] = net->w1[j * OP + k];
+            net->w1[j][k / 4][k % 4] = (float)w1->v[j * O + k];
+            net->w1t[k][j / 4][j % 4] = net->w1[j][k / 4][k % 4];
         }
-    for (int k = 0; k < O; k++) net->b1[k] = (real)b1->v[k];
+    for (int k = 0; k < O; k++) net->b1[k / 4][k % 4] = (float)b1->v[k];
+    return net;
 }
 
 static void net_write(FILE *f, const Net *net, const char *prefix) {
+    const int I = net->I, H = net->H, O = net->O;
     char name[64];
-    int d0[2] = {net->I, net->H}, d1[2] = {net->H, net->O};
-    snprintf(name, sizeof name, "%sweight_0", prefix); write_arr(f, name, 2, d0, net->w0, NULL, 0);
-    snprintf(name, sizeof name, "%sbias_0", prefix); write_arr(f, name, 1, &net->H, net->b0, NULL, 0);
-    snprintf(name, sizeof name, "%sweight_1", prefix); write_arr(f, name, 2, d1, net->w1, NULL, OP);
-    snprintf(name, sizeof name, "%sbias_1", prefix); write_arr(f, name, 1, &net->O, net->b1, NULL, 0);
+    float *buf = malloc(sizeof(float) * NI * NH);
+    int d0[2] = {I, H}, d1[2] = {H, O};
+    for (int i = 0; i < I; i++)
+        for (int j = 0; j < H; j++) buf[i * H + j] = net->w0[i][j / 4][j % 4];
+    snprintf(name, sizeof name, "%sweight_0", prefix); write_arr(f, name, 2, d0, buf, NULL);
+    for (int j = 0; j < H; j++) buf[j] = net->b0[j / 4][j % 4];
+    snprintf(name, sizeof name, "%sbias_0", prefix); write_arr(f, name, 1, &d0[1], buf, NULL);
+    for (int j = 0; j < H; j++)
+        for (int k = 0; k < O; k++) buf[j * O + k] = net->w1[j][k / 4][k % 4];
+    snprintf(name, sizeof name, "%sweight_1", prefix); write_arr(f, name, 2, d1, buf, NULL);
+    for (int k = 0; k < O; k++) buf[k] = net->b1[k / 4][k % 4];
+    snprintf(name, sizeof name, "%sbias_1", prefix); write_arr(f, name, 1, &d1[1], buf, NULL);
+    free(buf);
 }
 
-static uint64_t *encode_all(const Arr *x, int n, int I) {
-    uint64_t *masks = malloc(sizeof(uint64_t) * (size_t)n * T);
-    real row[MAXI];
+static Groups *encode_all(const Arr *x, int n, int I) {
+    Groups *gs = malloc(sizeof(Groups) * (size_t)n);
+    float row[NI];
     for (int s = 0; s < n; s++) {
-        for (int i = 0; i < I; i++) row[i] = (real)x->v[(size_t)s * I + i];
-        encode(row, I, masks + (size_t)s * T);
+        for (int i = 0; i < I; i++) row[i] = (float)x->v[(size_t)s * I + i];
+        encode(row, I, gs + s);
     }
-    return masks;
+    return gs;
 }
 
 /* ------------------------------------------------------------ commands */
 static void cmd_run(const char *in_path, const char *out_path) {
     Arrs as;
     parse_text(in_path, &as);
-    Net net;
-    net_load(&net, &as, "");
+    Net *net = net_load(&as, "");
     Arr *xt = get(&as, "x_train"), *yt = get(&as, "y_train"), *xv = get(&as, "x_val");
     Arr *order = get(&as, "epoch_order");
-    const int ntrain = xt->dims[0], nval = xv->dims[0], I = net.I;
+    const int ntrain = xt->dims[0], nval = xv->dims[0], I = net->I;
     const int epochs = order->dims[0], per = order->dims[1];
-    uint64_t *mt = encode_all(xt, ntrain, I), *mv = encode_all(xv, nval, I);
+    Groups *mt = encode_all(xt, ntrain, I), *mv = encode_all(xv, nval, I);
     int *labels = malloc(sizeof(int) * ntrain), *idx = malloc(sizeof(int) * per);
     for (int s = 0; s < ntrain; s++) labels[s] = (int)yt->v[s];
     pool_start();
@@ -501,22 +620,22 @@ static void cmd_run(const char *in_path, const char *out_path) {
         for (int s = 0; s < per; s++) idx[s] = (int)order->v[(size_t)e * per + s];
         for (int start = 0; start < per; start += BATCH) {
             int n = per - start < BATCH ? per - start : BATCH;
-            train_batch(&net, idx + start, n, mt, labels, 0);
+            train_batch(net, idx + start, n, mt, labels, 0);
         }
     }
     pool_stop();
-    int *counts = malloc(sizeof(int) * nval * net.O), *pred = malloc(sizeof(int) * nval);
-    spike_counts(&net, mv, nval, counts);
+    int *counts = malloc(sizeof(int) * nval * net->O), *pred = malloc(sizeof(int) * nval);
+    spike_counts(net, mv, nval, counts);
     for (int s = 0; s < nval; s++) {
         int best = 0;
-        for (int k = 1; k < net.O; k++)
-            if (counts[s * net.O + k] > counts[s * net.O + best]) best = k;
+        for (int k = 1; k < net->O; k++)
+            if (counts[s * net->O + k] > counts[s * net->O + best]) best = k;
         pred[s] = best;
     }
     FILE *f = fopen(out_path, "w");
     if (!f) { fprintf(stderr, "cannot write %s\n", out_path); exit(1); }
-    net_write(f, &net, "");
-    write_arr(f, "predictions", 1, &nval, NULL, pred, 0);
+    net_write(f, net, "");
+    write_arr(f, "predictions", 1, &nval, NULL, pred);
     fclose(f);
 }
 
@@ -524,13 +643,14 @@ static void cmd_run(const char *in_path, const char *out_path) {
 static void check_eligibility(Arrs *as, FILE *f) {
     Arr *pre = get(as, "pre"), *err = get(as, "error"), *chg = get(as, "charge");
     const int steps = pre->dims[0], nin = pre->dims[1], nout = chg->dims[1];
-    real v[OP] = {0}, volt[MAXI + 1][OP] = {{0}}, trace[MAXI + 1][OP] = {{0}}, grad[MAXI + 1][OP] = {{0}};
+    if (nin > NI || nout > NO) { fprintf(stderr, "eligibility case too large\n"); exit(1); }
+    float v[NO] = {0}, volt[NI + 1][NO] = {{0}}, trace[NI + 1][NO] = {{0}}, grad[NI + 1][NO] = {{0}};
     int *spk = malloc(sizeof(int) * steps * nout);
-    real *vout = malloc(sizeof(real) * steps * nout), *el = malloc(sizeof(real) * steps * (nin + 1) * nout);
+    float *vout = malloc(sizeof(float) * steps * nout), *el = malloc(sizeof(float) * steps * (nin + 1) * nout);
     for (int t = 0; t < steps; t++) {
-        real g[OP];
+        float g[NO];
         for (int j = 0; j < nout; j++) {
-            real u = v[j] + (real)chg->v[t * nout + j];
+            float u = v[j] + (float)chg->v[t * nout + j];
             int s = u >= 1.0f;
             v[j] = u - (s ? 1.0f : 0.0f);
             g[j] = slope(u);
@@ -538,25 +658,25 @@ static void check_eligibility(Arrs *as, FILE *f) {
             vout[t * nout + j] = v[j];
         }
         for (int i = 0; i <= nin; i++) {
-            real a = i < nin ? (real)pre->v[t * nin + i] : 1.0f;
+            float a = i < nin ? (float)pre->v[t * nin + i] : 1.0f;
             for (int j = 0; j < nout; j++) {
                 volt[i][j] += a;
-                real k = volt[i][j] * g[j];
+                float k = volt[i][j] * g[j];
                 volt[i][j] -= k;
                 trace[i][j] += ALPHA * (k - trace[i][j]);
-                grad[i][j] -= (real)err->v[t * nout + j] * trace[i][j];
+                grad[i][j] -= (float)err->v[t * nout + j] * trace[i][j];
                 el[(t * (nin + 1) + i) * nout + j] = trace[i][j];
             }
         }
     }
-    real gs[(MAXI + 1) * OP];
+    float gs[(NI + 1) * NO];
     for (int i = 0; i <= nin; i++)
         for (int j = 0; j < nout; j++) gs[i * nout + j] = grad[i][j];
     int d2[2] = {steps, nout}, d3[3] = {steps, nin + 1, nout}, dg[2] = {nin + 1, nout};
-    write_arr(f, "spikes", 2, d2, NULL, spk, 0);
-    write_arr(f, "voltage", 2, d2, vout, NULL, 0);
-    write_arr(f, "eligibility", 3, d3, el, NULL, 0);
-    write_arr(f, "gradient_sum", 2, dg, gs, NULL, 0);
+    write_arr(f, "spikes", 2, d2, NULL, spk);
+    write_arr(f, "voltage", 2, d2, vout, NULL);
+    write_arr(f, "eligibility", 3, d3, el, NULL);
+    write_arr(f, "gradient_sum", 2, dg, gs, NULL);
 }
 
 static void cmd_check(const char *in_path, const char *out_path) {
@@ -567,28 +687,27 @@ static void cmd_check(const char *in_path, const char *out_path) {
     check_eligibility(&as, f);
 
     /* One SGD step of the small network on three samples, then free inference. */
-    Net net;
-    net_load(&net, &as, "");
+    Net *net = net_load(&as, "");
     Arr *x = get(&as, "small_x"), *y = get(&as, "small_y");
     const int n = x->dims[0];
-    uint64_t *masks = encode_all(x, n, net.I);
+    Groups *masks = encode_all(x, n, net->I);
     int labels[BATCH], idx[BATCH];
     for (int s = 0; s < n; s++) { labels[s] = (int)y->v[s]; idx[s] = s; }
     pool_start();
-    double energy = train_batch(&net, idx, n, masks, labels, 1);
+    double energy = train_batch(net, idx, n, masks, labels, 1);
     pool_stop();
-    real e = (real)energy;
-    write_arr(f, "small_energy", 0, NULL, &e, NULL, 0);
-    net_write(f, &net, "updated_");
-    int *counts = malloc(sizeof(int) * n * net.O), dc[2] = {n, net.O};
-    spike_counts(&net, masks, n, counts);
-    write_arr(f, "small_counts", 2, dc, NULL, counts, 0);
+    float e = (float)energy;
+    write_arr(f, "small_energy", 0, NULL, &e, NULL);
+    net_write(f, net, "updated_");
+    int *counts = malloc(sizeof(int) * n * net->O), dc[2] = {n, net->O};
+    spike_counts(net, masks, n, counts);
+    write_arr(f, "small_counts", 2, dc, NULL, counts);
     fclose(f);
 }
 
 int main(int argc, char **argv) {
     if (argc != 4) { fprintf(stderr, "usage: pcsnn run|check IN.txt OUT.txt\n"); return 2; }
-    ALPHA = (real)(1.0 - exp(-0.5));
+    ALPHA = (float)(1.0 - exp(-0.5));
     if (!strcmp(argv[1], "run")) cmd_run(argv[2], argv[3]);
     else if (!strcmp(argv[1], "check")) cmd_check(argv[2], argv[3]);
     else { fprintf(stderr, "unknown command %s\n", argv[1]); return 2; }
