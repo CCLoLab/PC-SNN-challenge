@@ -43,11 +43,11 @@
  *     sample has B = 0 at every step and adds exactly zero to its column, so
  *     its column is not computed. A train is zero before its first spike, so
  *     its sum starts there.
- *  5. The sums over a train multiply B by the 0/1 train without branches (two
- *     trains share each load of B), or with many columns add B at the spike
- *     times only; an output column sums all 32 hidden trains at once. (The
- *     step-by-step eligibility keeps its trace as L = lambda / (1 - ALPHA)^t,
- *     which makes the low-pass a plain sum: three FMAs per synapse and step.)
+ *  5. A sum over an input train adds B at the train's spike times only (it
+ *     spikes at about one step in four); an output column sums all 32 hidden
+ *     trains at once, 4 per vector. (The step-by-step eligibility keeps its
+ *     trace as L = lambda / (1 - ALPHA)^t, which makes the low-pass a plain
+ *     sum: three FMAs per synapse and step.)
  *  6. Spikes are 0/1, so spikes @ W only adds the rows that fired. The
  *     prediction IF does not see the feedback and runs ahead; the feedback
  *     loops of two samples run interleaved to hide each other's latency.
@@ -240,7 +240,6 @@ typedef struct {
     float sp[STEPS][NH] __attribute__((aligned(64))); /* prediction spikes */
     float up[STEPS][NH] __attribute__((aligned(64))); /* prediction pre-reset voltage */
     float eh[STEPS][NH] __attribute__((aligned(64))); /* hidden error trace */
-    float uo[STEPS][NO] __attribute__((aligned(64))); /* output pre-reset voltage */
     float eo[STEPS][NO] __attribute__((aligned(64))); /* output error trace */
     float go[STEPS][NO] __attribute__((aligned(64))); /* output surrogate slope */
     v4 vr[HV], ehv[HV], fb[HV];                       /* representation voltage, error, feedback */
@@ -548,46 +547,22 @@ reverse_sweep(int nsteps, int ncols, const int *cols, const int voltage, const f
     return nv;
 }
 
-/* acc[r] = sum_t train[r][t] B_t for every row, rows in order of first
- * spike, two rows sharing each load of B_t; no data-dependent branches */
+/* acc[r] = sum of B_t over the spike times of row r, in time order: the
+ * same terms in the same order as multiplying B_t by the 0/1 train at every
+ * step, so the same sums to the bit, with vector work only at the spike
+ * times (an input group spikes at about one step in four). */
 static inline __attribute__((always_inline)) void
-dense_sums(const int nv, int nrows, const uint8_t *t0, Work *w)
+train_sums(const int nv, int nrows, const uint32_t *bits, Work *w)
 {
-    int r = 0;
-    for (; r + 1 < nrows; r += 2) {
-        v4 a0[4], a1[4];
-        for (int v = 0; v < nv; v++) a0[v] = a1[v] = splat(0.0f);
-        const float *x0 = w->train[r], *x1 = w->train[r + 1];
-        for (int t = t0[r]; t < STEPS; t++) {
-            const float *bt = w->be[t];
-            for (int v = 0; v < nv; v++) {
-                const v4 b = ld4(bt + 4 * v);
-                a0[v] += splat(x0[t]) * b;
-                a1[v] += splat(x1[t]) * b;
-            }
+    for (int r = 0; r < nrows; r++) {
+        v4 a[8];
+        for (int v = 0; v < nv; v++) a[v] = splat(0.0f);
+        for (uint32_t b = bits[r]; b; b &= b - 1) {
+            const float *bt = w->be[__builtin_ctz(b)];
+            for (int v = 0; v < nv; v++) a[v] += ld4(bt + 4 * v);
         }
-        for (int v = 0; v < nv; v++) { st4(w->acc[r] + 4 * v, a0[v]); st4(w->acc[r + 1] + 4 * v, a1[v]); }
+        for (int v = 0; v < nv; v++) st4(w->acc[r] + 4 * v, a[v]);
     }
-    for (; r < nrows; r++) {
-        v4 a0[4];
-        for (int v = 0; v < nv; v++) a0[v] = splat(0.0f);
-        const float *x0 = w->train[r];
-        for (int t = t0[r]; t < STEPS; t++)
-            for (int v = 0; v < nv; v++) a0[v] += splat(x0[t]) * ld4(w->be[t] + 4 * v);
-        for (int v = 0; v < nv; v++) st4(w->acc[r] + 4 * v, a0[v]);
-    }
-}
-
-/* acc = sum of B_t over the spike times in bits */
-static inline void sum_over_train(int nv, uint32_t bits, const Work *w, float *acc)
-{
-    v4 a[8];
-    for (int v = 0; v < nv; v++) a[v] = splat(0.0f);
-    for (; bits; bits &= bits - 1) {
-        const float *bt = w->be[__builtin_ctz(bits)];
-        for (int v = 0; v < nv; v++) a[v] += ld4(bt + 4 * v);
-    }
-    for (int v = 0; v < nv; v++) st4(acc + 4 * v, a[v]);
 }
 
 #endif
@@ -670,7 +645,6 @@ chain_output(const Model *m, Sample *s, int t, uint32_t spikes, float *sent)
         v4 e = s->eov[v] + ALPHA * (((teach ? s->target[v] : zero) - so) - s->eov[v]);
         s->eov[v] = e;
         st4(s->eo[t] + 4 * v, e);
-        st4(s->uo[t] + 4 * v, uo);
         s->sqo[v] += e * e;
         const v4 slope = surrogate(uo);
         st4(s->go[t] + 4 * v, slope);
@@ -735,13 +709,15 @@ static float sample_finish(const Code *code, Sample *s, Work *w)
         memcpy(bits + 1, code->bits, ng * sizeof(uint32_t));
 #if PCSNN_BACKWARD
         const int nv = reverse_sweep(STEPS, ncols, cols, 1, &s->up[0][0], &s->eh[0][0], NH, w);
-        for (int r = 0; r <= ng; r++) expand_train(bits[r], w->train[r]);
         switch (nv) {
-        case 1: dense_sums(1, ng + 1, t0, w); break;
-        case 2: dense_sums(2, ng + 1, t0, w); break;
-        case 3: dense_sums(3, ng + 1, t0, w); break;
-        case 4: dense_sums(4, ng + 1, t0, w); break;
-        default: for (int r = 0; r <= ng; r++) sum_over_train(nv, bits[r], w, w->acc[r]); break;
+        case 1: train_sums(1, ng + 1, bits, w); break;
+        case 2: train_sums(2, ng + 1, bits, w); break;
+        case 3: train_sums(3, ng + 1, bits, w); break;
+        case 4: train_sums(4, ng + 1, bits, w); break;
+        case 5: train_sums(5, ng + 1, bits, w); break;
+        case 6: train_sums(6, ng + 1, bits, w); break;
+        case 7: train_sums(7, ng + 1, bits, w); break;
+        default: train_sums(8, ng + 1, bits, w); break;
         }
 #else
         eligibility(STEPS, ncols, cols, 1, &s->up[0][0], &s->eh[0][0], NH, ng + 1, t0, bits, w, NULL);
