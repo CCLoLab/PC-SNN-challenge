@@ -16,8 +16,9 @@
  *     while the weights are fixed. Each thread takes n / threads samples; the
  *     few left over go to whichever thread is free first and add into their
  *     own slots. All sums are added in a fixed order, so a run is
- *     deterministic. Threads waiting at a barrier give their CPU away after
- *     about 20 us, so a preempted thread is not starved by spinning ones.
+ *     deterministic. Threads waiting at a barrier spin for about 10 us and
+ *     then sleep in the kernel, so a preempted thread is not starved by
+ *     spinning ones.
  *  2. Each sample runs its 32 forward steps first and keeps the per-step
  *     voltages and errors. The eligibility recursion only reads those values
  *     and nothing in the forward pass reads the eligibility, so it then runs
@@ -49,6 +50,9 @@
 #include <string.h>
 #include <unistd.h>
 #include <time.h>
+#include <limits.h>
+#include <linux/futex.h>
+#include <sys/syscall.h>
 
 /* ------------------------------------------------------------------ */
 /* Model constants (causal_pc.py)                                       */
@@ -79,7 +83,10 @@
  *   PCSNN_PIN          1: pin each thread to its own CPU, 0: leave it to the scheduler
  *   PCSNN_RECIP        1: surrogate slope with a reciprocal estimate + Newton steps
  *                      instead of a division (float32 accuracy; off by default)
- *   PCSNN_NEON_BITS    1: spike masks to bits with one NEON add-across (aarch64) */
+ *   PCSNN_NEON_BITS    1: spike masks to bits with one NEON add-across (aarch64)
+ *   PCSNN_BACKWARD     1: training gradient by one backward pass over each batch
+ *                      window instead of the step-by-step eligibility (same
+ *                      gradient; docs/contest.md allows it). Default 0. */
 #ifndef PCSNN_MAX_THREADS
 #define PCSNN_MAX_THREADS 8
 #endif
@@ -87,13 +94,16 @@
 #define PCSNN_INTERLEAVE 2
 #endif
 #ifndef PCSNN_PIN
-#define PCSNN_PIN 1
+#define PCSNN_PIN 0                  /* measured: with the judge's BLAS threads around, free threads do better */
 #endif
 #ifndef PCSNN_RECIP
 #define PCSNN_RECIP 0
 #endif
 #ifndef PCSNN_NEON_BITS
 #define PCSNN_NEON_BITS 0
+#endif
+#ifndef PCSNN_BACKWARD
+#define PCSNN_BACKWARD 0
 #endif
 
 static float ALPHA;          /* 1 - exp(-1/2): error and eligibility low-pass */
@@ -335,6 +345,7 @@ static inline void output_charge(const Model *m, uint32_t fired, v4 *qo)
 /* ------------------------------------------------------------------ */
 /* Spike trains                                                         */
 
+#if !PCSNN_BACKWARD
 /* 32 x 32 bit-matrix transpose: bit c of a[r] <-> bit r of a[c]. */
 static void transpose32(uint32_t a[32])
 {
@@ -346,6 +357,7 @@ static void transpose32(uint32_t a[32])
             a[k + j] ^= t;
         }
 }
+#endif
 
 /* Four steps of a spike train as floats, indexed by 4 bits of the train. */
 static float nibble[16][4] __attribute__((aligned(64)));
@@ -474,6 +486,98 @@ eligibility(int nsteps, int ncols, const int *cols, const int voltage, const flo
     }
 }
 
+#if PCSNN_BACKWARD
+/* ------------------------------------------------------------------ */
+/* Training gradient: one backward pass over the window                 */
+
+/* Unrolling the eligibility recursion above, sum_t e_t lambda_t of a
+ * presynaptic train a equals sum_s a(s) B_s, where per postsynaptic neuron,
+ * backwards from the last step (zero after the window),
+ *     E_s = e_s + DECAY E_{s+1}
+ *     B_s = ALPHA g_s E_s + (1 - g_s) B_{s+1}
+ * Writes B_t of the packed columns to w->be[t]. */
+static inline __attribute__((always_inline)) void
+reverse_cols(const int nv, int nsteps, const int *c, const int voltage, const float *u, const float *err, int ld, Work *w)
+{
+    v4 E[8], B[8];
+    for (int v = 0; v < nv; v++) E[v] = B[v] = splat(0.0f);
+    for (int t = nsteps - 1; t >= 0; t--) {
+        const float *ut = u + t * ld, *et = err + t * ld;
+        for (int v = 0; v < nv; v++) {
+            const int *cv = c + 4 * v;
+            const v4 uu = {ut[cv[0]], ut[cv[1]], ut[cv[2]], ut[cv[3]]};
+            const v4 ee = {et[cv[0]], et[cv[1]], et[cv[2]], et[cv[3]]};
+            const v4 g = voltage ? surrogate(uu) : uu;
+            E[v] = ee + DECAY * E[v];
+            B[v] = (ALPHA * g) * E[v] + (splat(1.0f) - g) * B[v];
+            st4(w->be[t] + 4 * v, B[v]);
+        }
+    }
+}
+
+static inline __attribute__((always_inline)) int
+reverse_sweep(int nsteps, int ncols, const int *cols, const int voltage, const float *u, const float *err, int ld, Work *w)
+{
+    const int npad = (ncols + 3) & ~3, nv = npad / 4;
+    int c[NH + 3];
+    for (int k = 0; k < npad; k++) c[k] = k < ncols ? cols[k] : cols[0];
+    switch (nv) {
+    case 1: reverse_cols(1, nsteps, c, voltage, u, err, ld, w); break;
+    case 2: reverse_cols(2, nsteps, c, voltage, u, err, ld, w); break;
+    case 3: reverse_cols(3, nsteps, c, voltage, u, err, ld, w); break;
+    case 4: reverse_cols(4, nsteps, c, voltage, u, err, ld, w); break;
+    case 5: reverse_cols(5, nsteps, c, voltage, u, err, ld, w); break;
+    case 6: reverse_cols(6, nsteps, c, voltage, u, err, ld, w); break;
+    case 7: reverse_cols(7, nsteps, c, voltage, u, err, ld, w); break;
+    default: reverse_cols(8, nsteps, c, voltage, u, err, ld, w); break;
+    }
+    return nv;
+}
+
+/* acc[r] = sum_t train[r][t] B_t for every row, rows in order of first
+ * spike, two rows sharing each load of B_t; no data-dependent branches */
+static inline __attribute__((always_inline)) void
+dense_sums(const int nv, int nrows, const uint8_t *t0, Work *w)
+{
+    int r = 0;
+    for (; r + 1 < nrows; r += 2) {
+        v4 a0[4], a1[4];
+        for (int v = 0; v < nv; v++) a0[v] = a1[v] = splat(0.0f);
+        const float *x0 = w->train[r], *x1 = w->train[r + 1];
+        for (int t = t0[r]; t < STEPS; t++) {
+            const float *bt = w->be[t];
+            for (int v = 0; v < nv; v++) {
+                const v4 b = ld4(bt + 4 * v);
+                a0[v] += splat(x0[t]) * b;
+                a1[v] += splat(x1[t]) * b;
+            }
+        }
+        for (int v = 0; v < nv; v++) { st4(w->acc[r] + 4 * v, a0[v]); st4(w->acc[r + 1] + 4 * v, a1[v]); }
+    }
+    for (; r < nrows; r++) {
+        v4 a0[4];
+        for (int v = 0; v < nv; v++) a0[v] = splat(0.0f);
+        const float *x0 = w->train[r];
+        for (int t = t0[r]; t < STEPS; t++)
+            for (int v = 0; v < nv; v++) a0[v] += splat(x0[t]) * ld4(w->be[t] + 4 * v);
+        for (int v = 0; v < nv; v++) st4(w->acc[r] + 4 * v, a0[v]);
+    }
+}
+
+/* acc = sum of B_t over the spike times in bits */
+static inline void sum_over_train(int nv, uint32_t bits, const Work *w, float *acc)
+{
+    v4 a[8];
+    for (int v = 0; v < nv; v++) a[v] = splat(0.0f);
+    for (; bits; bits &= bits - 1) {
+        const float *bt = w->be[__builtin_ctz(bits)];
+        for (int v = 0; v < nv; v++) a[v] += ld4(bt + 4 * v);
+    }
+    for (int v = 0; v < nv; v++) st4(acc + 4 * v, a[v]);
+}
+
+#endif
+
 /* ------------------------------------------------------------------ */
 /* One training sample                                                  */
 
@@ -527,9 +631,11 @@ static inline __attribute__((always_inline)) uint32_t chain_hidden(Sample *s, in
     }
     const uint32_t spikes = lane_bits(fired, HV);
     s->spk[t] = spikes;
+#if !PCSNN_BACKWARD                          /* the step-by-step layer 1 wants rows by first spike */
     s->first[t] = spikes & ~s->seen;
     s->new_steps |= (uint32_t)(s->first[t] != 0) << t;
     s->seen |= spikes;
+#endif
     return spikes;
 }
 
@@ -613,7 +719,19 @@ static float sample_finish(const Code *code, Sample *s, Work *w)
         bits[0] = ~0u;                              /* the bias input is always 1 */
         memcpy(t0 + 1, code->t0, ng);
         memcpy(bits + 1, code->bits, ng * sizeof(uint32_t));
+#if PCSNN_BACKWARD
+        const int nv = reverse_sweep(STEPS, ncols, cols, 1, &s->up[0][0], &s->eh[0][0], NH, w);
+        for (int r = 0; r <= ng; r++) expand_train(bits[r], w->train[r]);
+        switch (nv) {
+        case 1: dense_sums(1, ng + 1, t0, w); break;
+        case 2: dense_sums(2, ng + 1, t0, w); break;
+        case 3: dense_sums(3, ng + 1, t0, w); break;
+        case 4: dense_sums(4, ng + 1, t0, w); break;
+        default: for (int r = 0; r <= ng; r++) sum_over_train(nv, bits[r], w, w->acc[r]); break;
+        }
+#else
         eligibility(STEPS, ncols, cols, 1, &s->up[0][0], &s->eh[0][0], NH, ng + 1, t0, bits, w, NULL);
+#endif
         /* unpack every row to all 32 columns (scalar stores), then add the rows
          * to the bias and to each member pixel 4 columns at a time */
         for (int r = 0; r <= ng; r++) {
@@ -638,6 +756,30 @@ static float sample_finish(const Code *code, Sample *s, Work *w)
     for (int v = 0; v < OV; v++) oactive[v] = s->sqo[v] > zero;
     int ocols[NO], nout = 0;
     for (uint32_t b = lane_bits(oactive, OV); b; b &= b - 1) ocols[nout++] = __builtin_ctz(b);
+#if PCSNN_BACKWARD
+    if (nout) {
+        const int nv = reverse_sweep(STEPS, nout, ocols, 0, &s->go[0][0], &s->eo[0][0], NO, w);
+        /* for each active output column k: acc over the 32 hidden neurons at once,
+         * acc[j] = sum_t spike_j(t) B_t[k]; bias: sum_t B_t[k] */
+        (void)nv;
+        for (int k = 0; k < nout; k++) {
+            v4 acc[HV];
+            for (int v = 0; v < HV; v++) acc[v] = splat(0.0f);
+            float bias = 0.0f;
+            for (int t = 0; t < STEPS; t++) {
+                const float b = w->be[t][k];
+                const uint32_t m = s->spk[t];
+                bias += b;
+                for (int v = 0; v < HV; v++) acc[v] += ld4(nibble[(m >> (4 * v)) & 15]) * b;
+            }
+            float a[NH];
+            for (int v = 0; v < HV; v++) st4(a + 4 * v, acc[v]);
+            const int o = ocols[k];
+            for (int j = 0; j < NH; j++) w->out[P_W1 + j * NO + o] += a[j];
+            w->out[P_W1 + NH * NO + o] += bias;
+        }
+    }
+#else
     if (nout) {
         uint32_t trains[NH];                        /* spike train of each hidden neuron */
         memcpy(trains, s->spk, sizeof trains);
@@ -663,6 +805,7 @@ static float sample_finish(const Code *code, Sample *s, Work *w)
             for (int c = 0; c < nout; c++) dst[ocols[c]] += w->acc[r][c];
         }
     }
+#endif
     return 0.5f * energy;
 }
 
@@ -730,6 +873,7 @@ static int argmax_counts(const float *counts, int no)
 typedef struct {
     _Alignas(64) atomic_int count;
     _Alignas(64) atomic_int sense;
+    atomic_int sleepers;
     int n;
 } Barrier;
 
@@ -748,21 +892,29 @@ static void barrier_wait(Barrier *b, int *local_sense)
     *local_sense = s;
     if (atomic_fetch_add_explicit(&b->count, 1, memory_order_acq_rel) == b->n - 1) {
         atomic_store_explicit(&b->count, 0, memory_order_relaxed);
-        atomic_store_explicit(&b->sense, s, memory_order_release);
-    } else {
-        /* spin for about 20 us (waits are normally a few us), then give the CPU
-         * away between checks: if a thread of ours was preempted, spinning on
-         * the other cores would only keep it from getting a core back */
-        struct timespec t0, now;
-        clock_gettime(CLOCK_MONOTONIC, &t0);
-        for (unsigned spins = 0; atomic_load_explicit(&b->sense, memory_order_acquire) != s; spins++) {
-            cpu_relax();
-            if ((spins & 255) == 255) {
-                clock_gettime(CLOCK_MONOTONIC, &now);
-                if ((now.tv_sec - t0.tv_sec) * 1000000000L + (now.tv_nsec - t0.tv_nsec) > 20000) sched_yield();
-            }
+        atomic_store(&b->sense, s);
+        if (atomic_load(&b->sleepers))
+            syscall(SYS_futex, (int *)&b->sense, FUTEX_WAKE_PRIVATE, INT_MAX, NULL, NULL, 0);
+        return;
+    }
+    /* Spin for about 10 us (waits are normally a few us), then sleep in the
+     * kernel until the last thread arrives. A spinning thread never gives its
+     * core away, so when another program (or the judge's own BLAS threads)
+     * wants a core, a preempted thread of ours would wait behind spinners. */
+    struct timespec t0, now;
+    clock_gettime(CLOCK_MONOTONIC, &t0);
+    for (unsigned spins = 1; atomic_load_explicit(&b->sense, memory_order_acquire) != s; spins++) {
+        cpu_relax();
+        if ((spins & 255) == 0) {
+            clock_gettime(CLOCK_MONOTONIC, &now);
+            if ((now.tv_sec - t0.tv_sec) * 1000000000L + (now.tv_nsec - t0.tv_nsec) > 10000) break;
         }
     }
+    if (atomic_load_explicit(&b->sense, memory_order_acquire) == s) return;
+    atomic_fetch_add(&b->sleepers, 1);
+    while (atomic_load(&b->sense) != s)    /* returns at once if sense already changed */
+        syscall(SYS_futex, (int *)&b->sense, FUTEX_WAIT_PRIVATE, !s, NULL, NULL, 0);
+    atomic_fetch_sub(&b->sleepers, 1);
 }
 
 /* Everything one run needs; all threads execute job_thread() on it. */
@@ -924,6 +1076,7 @@ static void run_job(Job *job)
     job->barrier.n = nt;
     atomic_init(&job->barrier.count, 0);
     atomic_init(&job->barrier.sense, 0);
+    atomic_init(&job->barrier.sleepers, 0);
     /* One page-aligned pool with at least 64 KiB between the threads' buffers:
      * packed back to back, the eligibility phase of every thread but the
      * first ran up to 2x slower (measured; the gap removes it). */

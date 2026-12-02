@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
 # bash run.sh <inputs.npz> <result.npz>
+# The folder is found with bash string operations: $(dirname ...) would fork.
 set -euo pipefail
-exec "$(dirname "$0")/pcsnn" run "$1" "$2"
+d=${0%/*}; [ "$d" = "$0" ] && d=.
+exec "$d/pcsnn" run "$1" "$2"

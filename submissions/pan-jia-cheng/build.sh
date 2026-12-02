@@ -12,7 +12,9 @@ case "$(uname -m)" in
     aarch64 | arm64) arch="-mcpu=native" ;;   # Jetson Orin: Cortex-A78AE, NEON
     *) arch="-march=native" ;;
 esac
-flags="-O3 -std=gnu11 -pthread $EXTRA"
+# All values stay finite and no result depends on the sign of a zero, so these
+# two flags only let the compiler drop NaN / -0 bookkeeping (same output bits).
+flags="-O3 -std=gnu11 -pthread -ffinite-math-only -fno-signed-zeros $EXTRA"
 if ! "$CC" $flags $arch -o "$here/pcsnn" "$here/main.c" -lm; then
     echo "build.sh: $CC $arch failed, building with gcc -O3 only" >&2
     gcc -O3 -std=gnu11 -pthread -o "$here/pcsnn" "$here/main.c" -lm

@@ -2,7 +2,7 @@
 
 跟 [`causal_pc.py`](../../causal_pc.py) 同一個模型、同一套學習規則：IF 前向、低通誤差、每條突觸的**前向** eligibility 遞推、經當前 `W1^T` 的回饋、每批一次 SGD。用 C 重寫，並把計算排得更緊。
 
-- **語言與套件**：C11，只用 libc、libm 和 pthreads，沒有外部函式庫。`build.sh` 用系統的 `gcc`（Orin 上是 11.4）以 `-O3 -mcpu=native` 從 `main.c` 編出 `pcsnn`。若資料夾裡有 `build.conf`，改用其中的編譯器與旗標（見最後一節）；編譯失敗時退回 `gcc -O3`。
+- **語言與套件**：C11，只用 libc、libm 和 pthreads，沒有外部函式庫。`build.sh` 用系統的 `gcc`（Orin 上是 11.4）以 `-O3 -mcpu=native -ffinite-math-only -fno-signed-zeros` 從 `main.c` 編出 `pcsnn`（後兩個旗標只省掉 NaN 與 −0 的處理，數值都是有限的，輸出逐位元相同）。若資料夾裡有 `build.conf`，改用其中的編譯器與旗標（見最後一節）；編譯失敗時退回 `gcc -O3`。
 - **輸入輸出**：直接讀寫 `.npz`。`main.c` 內附最小的 zip/npy 讀寫器（numpy 存的是未壓縮的 zip，含 zip64 欄位），不經過文字轉換。輸出 `float64`／`int64` 陣列。
 - **小測資與完整訓練用同一份程式碼**：`check.sh` 和 `run.sh` 執行同一個 `pcsnn`。四步案例用的 `if_step` 和 `eligibility` 就是訓練時第一層用的函式；小網路案例走完整的訓練路徑（`job_thread` → `sample_prepare` / `chain_steps` / `sample_finish` → SGD），再用同一個 `spike_counts` 做自由推論。
 - **執行緒數**：預設等於可用 CPU 數，上限 8（Orin 上就是 6）。測試時可用環境變數 `PCSNN_THREADS` 指定。
@@ -24,7 +24,8 @@
    - 收集活躍欄位時，直接把 4 個純量載入組成向量，不先存到陣列再讀回（避免 store-to-load forwarding 失敗）。
    - 每批開始時，各執行緒先把剛更新的權重整份複製成私有副本，不在計算中零散地從別的核心抓。
    - SGD 的歸約按 cache line 切給各執行緒並先預取。
-   - 屏障先空轉約 20 µs，之後改成每次檢查之間讓出 CPU。平常等待只有幾 µs，不受影響；若有別的程式搶 CPU、我們的某個執行緒被暫停，其他執行緒不會空轉霸佔核心（實測不綁核時最壞情況從 10 秒降到 0.19 秒）。執行緒預設綁核。
+   - 屏障先空轉約 10 µs，等不到就用 futex 在核心裡睡，由最後到的執行緒叫醒。平常等待只有幾 µs，不受影響；若有別的程式（例如 judge 計分時 NumPy 的 BLAS 執行緒）搶 CPU，我們的執行緒不會空轉霸佔核心。一直空轉時，實測有一個核心被佔用就可能從 0.07 秒變成 10 秒。執行緒預設不綁核，讓排程器能把它們移到空出來的核心；在模擬 judge 流程的量測中這樣比較快。
+   - `run.sh`、`check.sh` 用 bash 的字串處理找自己的資料夾，不用 `$(dirname ...)`（會多 fork 一次）。
    - 各執行緒的工作區之間留 64 KiB 間隔（緊貼時實測後面的執行緒會慢到 2 倍）。
    - 輸入編碼在同一次執行內算一次，平行處理，不跨次存檔。
 
@@ -58,4 +59,4 @@ uv run --offline python judge.py submissions/pan-jia-cheng
 uv run --offline python submissions/pan-jia-cheng/tune_orin.py
 ```
 
-它會試所有找得到的編譯器（gcc、clang）、`-funroll-loops`、兩筆樣本交錯與否（`PCSNN_INTERLEAVE`）和幾種執行緒數（`PCSNN_MAX_THREADS`）。執行緒一律綁核：不綁核在安靜的機器上不一定比較慢，但評測時若有別的程式佔用核心，風險大得多。每一種都先過小測資比對，再計時 5 次，並用 `judge.py` 的自由推論驗收，挑最快且合格的寫進 `build.conf`。沒有 `build.conf` 時用預設值：gcc、交錯兩筆、執行緒數 = CPU 數（上限 8）。`judge.py` 不會執行 `tune_orin.py`。
+它會試所有找得到的編譯器（gcc、clang）、`-funroll-loops`、選用的 NEON 寫法（`PCSNN_RECIP`、`PCSNN_NEON_BITS`）、兩筆樣本交錯與否（`PCSNN_INTERLEAVE`）、綁核與否（`PCSNN_PIN`）和執行緒數（`PCSNN_MAX_THREADS`）。每一種都先過小測資比對並用 `judge.py` 的自由推論驗收；計時照 judge 的流程，每次執行前先用參考程式為上一次的結果計分（Orin 上那時 NumPy 的 BLAS 執行緒可能還在忙）。先每種跑 3 次，前 6 名再各跑 11 次，挑最快且合格的寫進 `build.conf`。加 `--backward` 會連同 `PCSNN_BACKWARD=1`（32 步跑完後倒著整理出同一個梯度，`docs/contest.md` 允許）一起比較；不加則維持逐步 eligibility。沒有 `build.conf` 時用預設值：gcc、交錯兩筆、不綁核、執行緒數 = CPU 數（上限 8）、逐步 eligibility。`judge.py` 不會執行 `tune_orin.py`。
