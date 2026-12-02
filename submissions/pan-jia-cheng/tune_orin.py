@@ -2,7 +2,7 @@
 
 Run from the project root, on the machine that will judge (the Orin):
 
-    uv run --offline python submissions/pan-jia-cheng/tune_orin.py [--backward]
+    uv run --offline python submissions/pan-jia-cheng/tune_orin.py [--forward]
 
 Each variant (compiler, extra flags, optional NEON tricks, sample
 interleaving, thread pinning, thread count) is compiled into a temporary
@@ -13,9 +13,9 @@ scores the previous result, as the judge does between its runs (on the Orin
 NumPy's BLAS threads can still be busy then). A quick round with 3 runs per
 variant picks the 6 best, which then get 11 runs each. The winner goes to
 build.conf, which build.sh reads; delete build.conf to go back to the
-defaults. --backward also tries the backward-pass gradient (PCSNN_BACKWARD=1,
-allowed by docs/contest.md); without it the step-by-step eligibility is kept.
-judge.py never runs this file.
+defaults. Only the default backward-pass gradient is tuned; --forward also
+tries the step-by-step eligibility (PCSNN_BACKWARD=0). judge.py never runs
+this file.
 """
 import itertools
 import os
@@ -58,13 +58,13 @@ def timed_runs(binary, env, runs, inputs, scratch):
 
 
 def main():
-    backward = "--backward" in sys.argv[1:]
+    forward = "--forward" in sys.argv[1:]
     arm = platform.machine() in ("aarch64", "arm64")
     compilers = [cc for cc in ("gcc", "clang") if shutil.which(cc)]
     flag_sets = ["", "-funroll-loops"]
     tricks = ["", "-DPCSNN_RECIP=1"] + (["-DPCSNN_NEON_BITS=1", "-DPCSNN_RECIP=1 -DPCSNN_NEON_BITS=1"] if arm else [])
     interleave = [2, 1]
-    modes = [0, 1] if backward else [0]
+    modes = [1, 0] if forward else [1]
     ncpu = len(os.sched_getaffinity(0))
     threads = sorted({t for t in (ncpu, ncpu - 1) if t >= 1}, reverse=True)
     pinning = [1, 0]

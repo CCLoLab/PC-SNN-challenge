@@ -5,10 +5,16 @@
  *
  * Same model and learning rule as causal_pc.py (see docs/causal_pc_math.md):
  * non-leaky IF neurons with soft reset, low-passed prediction errors, the
- * forward eligibility recursion of every synapse, feedback through the current
- * W1^T, and one SGD step per batch. Both commands go through the same
- * functions (if_step, surrogate, eligibility, sample_prepare, chain_steps,
- * sample_finish, job_thread, spike_counts).
+ * eligibility gradient -sum_t e_t lambda_t of every synapse, feedback through
+ * the current W1^T, and one SGD step per batch. Training gets that gradient
+ * from one backward pass over each sample's 32 steps instead of stepping the
+ * eligibility forward: the same gradient in another order, which
+ * docs/contest.md allows. The small-network check and the full run go
+ * through the same functions (sample_prepare, chain_steps, sample_finish,
+ * job_thread, spike_counts). The four-step eligibility case needs lambda at
+ * every step and uses if_step, surrogate and the step-by-step eligibility
+ * (docs/contest.md allows that for training that does not step the
+ * eligibility); -DPCSNN_BACKWARD=0 trains with the step-by-step eligibility.
  *
  * Where the speed comes from (details in README.md):
  *  1. float32, 4-lane SIMD (GCC vector extensions: NEON on the Orin), and the
@@ -20,21 +26,28 @@
  *     then sleep in the kernel, so a preempted thread is not starved by
  *     spinning ones.
  *  2. Each sample runs its 32 forward steps first and keeps the per-step
- *     voltages and errors. The eligibility recursion only reads those values
- *     and nothing in the forward pass reads the eligibility, so it then runs
- *     step by step, t = 0..31, for one synapse group at a time, with its state
- *     in registers instead of in big n x (in+1) x out arrays.
- *  3. Inputs with the same spike train have the same eligibility (the
- *     recursion only sees the presynaptic train and the postsynaptic slope),
- *     so they share one trace. Pixels are multiples of 1/16, so an image has
- *     only about 13 distinct trains among its 33 non-zero pixels; zero pixels
- *     never spike and have zero eligibility.
+ *     voltages and errors; nothing in the forward pass reads the eligibility.
+ *     Unrolling the recursion, sum_t e_t lambda_t of a synapse equals
+ *     sum_s a(s) B_s with the presynaptic train a(s) = 0 or 1 and, per
+ *     postsynaptic neuron, backwards from the last step,
+ *     E_s = e_s + (1 - ALPHA) E_{s+1}, B_s = ALPHA g_s E_s + (1 - g_s) B_{s+1}.
+ *     So one backward pass per postsynaptic neuron, and each synapse's
+ *     gradient is a sum of B over its presynaptic spike times: no
+ *     per-synapse state, at most one multiply-add per synapse and step.
+ *  3. Inputs with the same spike train get the same gradient (it only depends
+ *     on the presynaptic train and the postsynaptic neuron), so each distinct
+ *     train is summed once and added to all its pixels. Pixels are multiples
+ *     of 1/16, so an image has only about 13 distinct trains among its 33
+ *     non-zero pixels; zero pixels never spike and add nothing.
  *  4. A postsynaptic neuron whose error is exactly zero at every step of a
- *     sample adds exactly zero (-0 * lambda) to every gradient of its column,
- *     so its column is not computed. Before a presynaptic group's first spike
- *     its trace is exactly zero, so its loop starts there.
- *  5. The trace is kept as L = lambda / (1 - ALPHA)^t, which makes the
- *     low-pass a plain sum: three FMAs per synapse and step.
+ *     sample has B = 0 at every step and adds exactly zero to its column, so
+ *     its column is not computed. A train is zero before its first spike, so
+ *     its sum starts there.
+ *  5. The sums over a train multiply B by the 0/1 train without branches (two
+ *     trains share each load of B), or with many columns add B at the spike
+ *     times only; an output column sums all 32 hidden trains at once. (The
+ *     step-by-step eligibility keeps its trace as L = lambda / (1 - ALPHA)^t,
+ *     which makes the low-pass a plain sum: three FMAs per synapse and step.)
  *  6. Spikes are 0/1, so spikes @ W only adds the rows that fired. The
  *     prediction IF does not see the feedback and runs ahead; the feedback
  *     loops of two samples run interleaved to hide each other's latency.
@@ -84,9 +97,10 @@
  *   PCSNN_RECIP        1: surrogate slope with a reciprocal estimate + Newton steps
  *                      instead of a division (float32 accuracy; off by default)
  *   PCSNN_NEON_BITS    1: spike masks to bits with one NEON add-across (aarch64)
- *   PCSNN_BACKWARD     1: training gradient by one backward pass over each batch
- *                      window instead of the step-by-step eligibility (same
- *                      gradient; docs/contest.md allows it). Default 0. */
+ *   PCSNN_BACKWARD     1 (default): training gradient by one backward pass over
+ *                      each sample's 32 steps (docs/contest.md allows it);
+ *                      0: step-by-step eligibility, the order causal_pc.py uses.
+ *                      Same gradient up to float32 rounding. */
 #ifndef PCSNN_MAX_THREADS
 #define PCSNN_MAX_THREADS 8
 #endif
@@ -103,7 +117,7 @@
 #define PCSNN_NEON_BITS 0
 #endif
 #ifndef PCSNN_BACKWARD
-#define PCSNN_BACKWARD 0
+#define PCSNN_BACKWARD 1
 #endif
 
 static float ALPHA;          /* 1 - exp(-1/2): error and eligibility low-pass */
@@ -694,8 +708,8 @@ chain_steps(const int k, const Model *m, Sample *s, int t)
     for (int i = 0; i < k; i++) chain_feedback(m, &s[i], sent[i], live[i]);
 }
 
-/* Both eligibility layers of a finished sample; adds its sum_t e * lambda to
- * w->grad and returns its energy terms sum_t 0.5 (|e_h|^2 + |e_y|^2). */
+/* Both layers' gradients of a finished sample; adds its sum_t e * lambda to
+ * w->out and returns its energy terms sum_t 0.5 (|e_h|^2 + |e_y|^2). */
 static float sample_finish(const Code *code, Sample *s, Work *w)
 {
     v4 sq = splat(0.0f);
@@ -810,7 +824,7 @@ static float sample_finish(const Code *code, Sample *s, Work *w)
 }
 
 /* k = 1 or 2 samples: 32 steps each with the batch's fixed weights (feedback
- * loops interleaved), then each sample's eligibility. */
+ * loops interleaved), then each sample's gradient. */
 static inline __attribute__((always_inline)) double
 train_group(const int k, const Model *m, const Code *codes, const int *labels, const int *idx, Work *w)
 {
