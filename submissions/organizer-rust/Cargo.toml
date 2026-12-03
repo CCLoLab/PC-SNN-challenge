@@ -1,0 +1,23 @@
+[package]
+name = "pcsnn"
+version = "0.1.0"
+edition = "2021"
+
+[profile.release]
+codegen-units = 1
+lto = true
+panic = "abort"
+
+# cargo build --profile profiling: release code plus symbols for samply or perf.
+[profile.profiling]
+inherits = "release"
+debug = true
+
+# Only for the GPU version (cargo build --features gpu, or PCSNN_DEVICE=gpu ./build.sh);
+# the default CPU build uses no crates.
+[dependencies]
+pollster = { version = "1", optional = true }
+wgpu = { version = "30", optional = true, default-features = false, features = ["std", "parking_lot", "wgsl", "vulkan", "dx12", "metal"] }
+
+[features]
+gpu = ["dep:wgpu", "dep:pollster"]
