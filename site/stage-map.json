@@ -94,5 +94,27 @@
     {"stage": "if", "kernel": "encode_inputs_kernel"},
     {"stage": "charge", "kernel": "build_weight_lut_kernel"},
     {"stage": "eligibility", "kernel": "gradient_sgd_kernel"}
+  ],
+  "DinoLin": [
+    {"stage": "wait", "function": "barrier_wait"},
+    {"stage": "wait", "function": "futex_op"},
+    {"stage": "errors", "function": "surrogate"},
+    {"stage": "errors", "function": "vclip"},
+    {"stage": "if", "function": "fire"},
+    {"stage": "charge", "function": "forward_sample_body", "lines": [567, 578]},
+    {"stage": "if", "function": "forward_sample_body", "lines": [579, 607]},
+    {"stage": "charge", "function": "forward_sample_body", "lines": [609, 615]},
+    {"stage": "if", "function": "forward_sample_body", "lines": [616, 624]},
+    {"stage": "errors", "function": "forward_sample_body", "lines": [626, 682]},
+    {"stage": "eligibility", "function": "backward_B_hidden"},
+    {"stage": "eligibility", "function": "accumulate_class_rows"},
+    {"stage": "eligibility", "function": "backward_output_layer"},
+    {"stage": "eligibility", "function": "batch_samples"},
+    {"stage": "eligibility", "function": "batch_update"},
+    {"stage": "if", "function": "encode_row"},
+    {"stage": "if", "function": "encode_share"},
+    {"stage": "if", "function": "classify"},
+    {"stage": "if", "function": "int_if_train"},
+    {"stage": "if", "function": "encode"}
   ]
 }

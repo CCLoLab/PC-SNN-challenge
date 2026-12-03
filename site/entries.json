@@ -65,6 +65,14 @@
       "tricks": ["reverse", "sparse", "groups", "precompute", "float32", "simd", "threads"],
       "note": "反向梯度只掃誤差非零的神經元、輸入分組、4 格向量、兩筆樣本交錯、futex 屏障；同樣的執行緒數每次結果相同"
     },
+    "DinoLin": {
+      "display": "DinoLin",
+      "kind": "entry",
+      "language": "C11",
+      "parallel": "6 執行緒",
+      "tricks": ["reverse", "sparse", "groups", "precompute", "float32", "simd", "threads"],
+      "note": "反向梯度、輸入分組、4 格向量、輸入脈衝用整數計數器算；回饋只對誤差非零的輸出做；結果與執行緒數無關，x86 與 aarch64 逐位元相同"
+    },
     "organizer-rust-gpu": {
       "display": "主辦 Rust（GPU）",
       "kind": "organizer",
