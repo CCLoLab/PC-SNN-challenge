@@ -202,8 +202,11 @@ def nsys_report(report_file, name):
 
 def profile_cuda(copy, env, out, rules):
     report = out / "profile"
-    run(["nsys", "profile", "--trace=cuda", "--sample=none", "--cpuctxsw=none", "--force-overwrite=true",
-         "-o", str(report), "bash", "run.sh", str(INPUTS), str(out / "result.npz")], copy, env, "nsys profile")
+    # --cuda-graph-trace=node: kernels replayed from a CUDA Graph are traced one by
+    # one; by default a whole graph launch is one record with no kernel names.
+    run(["nsys", "profile", "--trace=cuda", "--cuda-graph-trace=node", "--sample=none", "--cpuctxsw=none",
+         "--force-overwrite=true", "-o", str(report), "bash", "run.sh", str(INPUTS), str(out / "result.npz")],
+        copy, env, "nsys profile")
     report_file = report.with_suffix(".nsys-rep")
     totals, detail = Counter(), Counter()
     for row in nsys_report(report_file, "cuda_gpu_kern_sum"):
