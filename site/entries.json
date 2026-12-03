@@ -1,0 +1,93 @@
+{
+  "title": "因果 PC-SNN 速度賽",
+  "subtitle": "Jetson Orin Nano · 15W · 每份提交冷啟動跑三次，取牆鐘時間中位數",
+  "baseline": "reference",
+  "baseline_seconds": 180.6,
+  "stages": [
+    {"id": "eligibility", "label": "eligibility／梯度"},
+    {"id": "if", "label": "IF 神經元"},
+    {"id": "charge", "label": "電荷（加權和）"},
+    {"id": "errors", "label": "誤差、斜率、回饋"},
+    {"id": "system", "label": "系統與函式庫"},
+    {"id": "wait", "label": "執行緒等待"},
+    {"id": "other", "label": "其他"}
+  ],
+  "tricks": [
+    {"id": "reverse", "label": "反向整理梯度", "detail": "前向跑完一批的 32 步後再倒著算梯度，不逐條突觸維護 eligibility（非因果，比賽允許）"},
+    {"id": "sparse", "label": "稀疏脈衝", "detail": "脈衝只有 0 和 1，只加有放電神經元的權重列"},
+    {"id": "groups", "label": "輸入分組", "detail": "32 步脈衝序列相同的輸入合成一組，一起加權"},
+    {"id": "precompute", "label": "輸入脈衝先算好", "detail": "輸入脈衝和權重無關，每次執行開頭算一次"},
+    {"id": "float32", "label": "float32", "detail": "用單精度浮點數，容差內可通過驗收"},
+    {"id": "simd", "label": "SIMD", "detail": "向量指令（Orin 上是 NEON）一次算好幾個數"},
+    {"id": "threads", "label": "多執行緒", "detail": "一批的樣本分給多個 CPU 核心"},
+    {"id": "gpu", "label": "GPU", "detail": "把訓練搬到 GPU"},
+    {"id": "lut", "label": "權重查表", "detail": "每 4 個突觸前單元的 16 種放電組合先把權重加好，前向直接查表"},
+    {"id": "jit", "label": "JIT", "detail": "執行時才編譯成機器碼，例如 LuaJIT"}
+  ],
+  "entries": {
+    "SkyNet": {
+      "display": "SkyNet",
+      "kind": "entry",
+      "language": "C11",
+      "parallel": "6 執行緒",
+      "tricks": ["reverse", "sparse", "groups", "precompute", "float32", "simd", "threads"],
+      "note": "反向梯度、稀疏脈衝、輸入分組、4 格向量、搶工作制多執行緒；結果與執行緒數無關"
+    },
+    "FlyLUT": {
+      "display": "FlyLUT",
+      "kind": "entry",
+      "language": "C++17＋CUDA",
+      "parallel": "GPU",
+      "tricks": ["reverse", "sparse", "lut", "precompute", "float32", "gpu"],
+      "note": "每批重建 4-bit 權重子集和表；一個 warp 跑一筆樣本，前向和反向遞推在同一個 kernel；一輪錄成 CUDA Graph 重播 100 次"
+    },
+    "ctchou": {
+      "display": "ctchou",
+      "kind": "entry",
+      "language": "C11＋OpenMP",
+      "parallel": "6 執行緒",
+      "tricks": ["reverse", "sparse", "groups", "precompute", "float32", "simd", "threads"],
+      "note": "封閉形式的反向梯度、輸入類別、逐一排除 GCC 11 不向量化的原因；結果與執行緒數、機器都無關"
+    },
+    "brianting": {
+      "display": "brianting",
+      "kind": "entry",
+      "language": "C11",
+      "parallel": "6 執行緒",
+      "tricks": ["reverse", "sparse", "groups", "precompute", "float32", "simd", "threads"],
+      "note": "反向梯度、同值像素分組、4 格向量；執行緒從同一個計數器搶樣本和 SGD 切片，等不到就用 futex 睡；回饋只加誤差非零的類別"
+    },
+    "pan-jia-cheng": {
+      "display": "pan-jia-cheng",
+      "kind": "entry",
+      "language": "C11",
+      "parallel": "6 執行緒",
+      "tricks": ["reverse", "sparse", "groups", "precompute", "float32", "simd", "threads"],
+      "note": "反向梯度只掃誤差非零的神經元、輸入分組、4 格向量、兩筆樣本交錯、futex 屏障；同樣的執行緒數每次結果相同"
+    },
+    "organizer-rust-gpu": {
+      "display": "主辦 Rust（GPU）",
+      "kind": "organizer",
+      "language": "Rust＋wgpu",
+      "parallel": "GPU",
+      "tricks": ["reverse", "groups", "precompute", "float32", "gpu"],
+      "note": "wgpu 走 Vulkan；每筆樣本一個 workgroup，SGD 也在 GPU 上，1,700 批一開始就全部排進去"
+    },
+    "reference": {
+      "display": "NumPy 參考版",
+      "kind": "reference",
+      "language": "Python＋NumPy",
+      "parallel": "單執行緒",
+      "tricks": [],
+      "note": "照公式逐步計算，未特別優化"
+    },
+    "reference-lua": {
+      "display": "Lua 參考版",
+      "kind": "reference",
+      "language": "Lua（LuaJIT）",
+      "parallel": "單執行緒",
+      "tricks": ["sparse", "jit"],
+      "note": "逐元素迴圈，只加有放電的列"
+    }
+  }
+}

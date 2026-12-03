@@ -23,13 +23,17 @@ script may write its output as .txt at the same path instead of .npz.
 Outputs go to artifacts/judge/<name>/. Exits with status 1 unless everything passes.
 """
 import argparse
+import json
 import os
+import platform
 import shutil
 import signal
 import statistics
 import subprocess
 import sys
+import threading
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 import numpy as np
@@ -136,8 +140,21 @@ def find_bash():
 BASH = find_bash()
 
 
-def run_script(folder, script, *args, limit=None):
-    """Run `bash script args` in folder. Return (exit status, or None on timeout; seconds)."""
+def tee(stream, path):
+    """Copy a script's stderr to ours and to path as it arrives."""
+    with open(path, "wb") as copy:
+        for chunk in iter(lambda: stream.read1(65536), b""):
+            copy.write(chunk)
+            sys.stderr.buffer.write(chunk)
+            sys.stderr.buffer.flush()
+
+
+def run_script(folder, script, *args, limit=None, log=None):
+    """Run `bash script args` in folder. Return (exit status, or None on timeout; seconds).
+
+    With log, the script's stderr is also saved to that file (the results page
+    reads phase timings from it); it still shows on the console as usual.
+    """
     # Drop the judge's own virtual environment, which `uv run` would otherwise
     # warn about inside every submission that uses its own.
     env = {key: value for key, value in os.environ.items() if key != "VIRTUAL_ENV"}
@@ -147,8 +164,12 @@ def run_script(folder, script, *args, limit=None):
         extra = [str(home / ".local" / "bin"), str(home / ".cargo" / "bin"), "/usr/local/cuda/bin"]
         env["PATH"] = os.pathsep.join(extra + [env.get("PATH", "")])
     start = time.perf_counter()
-    process = subprocess.Popen([BASH, *login, script, *map(str, args)],
-                               cwd=folder, env=env, start_new_session=True)
+    process = subprocess.Popen([BASH, *login, script, *map(str, args)], cwd=folder, env=env,
+                               start_new_session=True, stderr=subprocess.PIPE if log else None)
+    copier = None
+    if log:
+        copier = threading.Thread(target=tee, args=(process.stderr, log), daemon=True)
+        copier.start()
     try:
         status = process.wait(timeout=limit or LIMIT)
     except subprocess.TimeoutExpired:
@@ -158,7 +179,10 @@ def run_script(folder, script, *args, limit=None):
             process.kill()
         process.wait()
         status = None
-    return status, time.perf_counter() - start
+    seconds = time.perf_counter() - start
+    if copier:
+        copier.join(timeout=2)  # a leftover child may hold stderr open; do not wait for it
+    return status, seconds
 
 
 def failed(script, status):
@@ -191,25 +215,40 @@ def show(problems):
         print(f"FAIL  {problem}")
 
 
-def judge(folder, runs=1, out=None):
-    """Judge one submission folder; print each step and return True if it passes."""
-    if BASH is None:
-        show(["no bash found; on Windows install Git for Windows, or run judge.py inside WSL"])
-        return False
+def judge(folder, runs=1, out=None, name=None):
+    """Judge one submission folder; print each step and return True if it passes.
+
+    Every outcome, pass or fail, is also written to <out>/judge.json for the
+    results page (see site/collect.py).
+    """
     folder = Path(folder).resolve()
-    out = Path(out).resolve() if out else HERE / "artifacts" / "judge" / folder.name
+    name = name or folder.name
+    out = Path(out).resolve() if out else HERE / "artifacts" / "judge" / name
     out.mkdir(parents=True, exist_ok=True)
+    record = {"name": name, "judged_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+              "host": platform.node(), "runs": runs, "passed": False, "stage": None,
+              "build_seconds": None, "seconds": [], "correct": [], "total": None, "median": None,
+              "problems": []}
+
+    def finish(stage, problems=()):
+        record["stage"], record["problems"] = stage, list(problems)
+        record["passed"] = stage == "done"
+        show(record["problems"])
+        (out / "judge.json").write_text(json.dumps(record, indent=1) + "\n", encoding="utf-8")
+        return record["passed"]
+
+    if BASH is None:
+        return finish("setup", ["no bash found; on Windows install Git for Windows, or run judge.py inside WSL"])
     missing = [name for name in ("README.md", "check.sh", "run.sh") if not (folder / name).is_file()]
     if missing:
-        show([f"missing {name}" for name in missing])
-        return False
+        return finish("setup", [f"missing {name}" for name in missing])
 
     if (folder / "build.sh").is_file():
         print("== build.sh (untimed)", flush=True)
         status, seconds = run_script(folder, "build.sh")
         if status != 0:
-            show([failed("build.sh", status)])
-            return False
+            return finish("build", [failed("build.sh", status)])
+        record["build_seconds"] = round(seconds, 3)
         print(f"   done in {seconds:.1f} s")
 
     print("== check.sh (untimed)", flush=True)
@@ -219,18 +258,16 @@ def judge(folder, runs=1, out=None):
     answers, problems = read_output(check_out, "check.sh") if status == 0 else (None, [failed("check.sh", status)])
     problems = problems or check_answers(load(CHECK), answers)
     if problems:
-        show(problems)
-        return False
+        return finish("check", problems)
     print(f"   all {len(ANSWERS)} fields match")
 
     inputs = load(INPUTS)
-    total = len(inputs["y_val"])
-    times = []
+    total = record["total"] = len(inputs["y_val"])
     for run in range(1, runs + 1):
         print(f"== run.sh, run {run} of {runs} (timed)", flush=True)
         result_path = out / f"result_{run}.npz"
         clear_output(result_path)
-        status, seconds = run_script(folder, "run.sh", INPUTS, result_path)
+        status, seconds = run_script(folder, "run.sh", INPUTS, result_path, log=out / f"run_{run}.stderr.txt")
         result, problems = read_output(result_path, "run.sh") if status == 0 else (None, [failed("run.sh", status)])
         correct = None
         if not problems:
@@ -238,12 +275,13 @@ def judge(folder, runs=1, out=None):
         if correct is not None:
             print(f"   {seconds:.3f} s, validation {correct}/{total} ({correct / total:.2%})")
         if problems:
-            show(problems)
-            return False
-        times.append(seconds)
+            return finish(f"run {run}", problems)
+        record["seconds"].append(round(seconds, 4))
+        record["correct"].append(correct)
 
-    print(f"PASS: median {statistics.median(times):.3f} s over {runs} run(s); outputs in {out}")
-    return True
+    record["median"] = round(statistics.median(record["seconds"]), 4)
+    print(f"PASS: median {record['median']:.3f} s over {runs} run(s); outputs in {out}")
+    return finish("done")
 
 
 def main():
@@ -251,10 +289,17 @@ def main():
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("folder", type=Path, help="submission folder, e.g. submissions/<name>")
     parser.add_argument("--runs", type=int, default=1, help="timed runs of run.sh (judging uses 3)")
+    parser.add_argument("--name", help="name for the results (default: the folder name), e.g. to keep a GPU build apart from a CPU build of the same folder")
     args = parser.parse_args()
     if args.runs < 1:
         parser.error("--runs must be at least 1")
-    sys.exit(0 if judge(args.folder, args.runs) else 1)
+    passed = judge(args.folder, args.runs, name=args.name)
+    # Refresh the results page's data with this judgment (standard library only).
+    collect = HERE / "site" / "collect.py"
+    if collect.is_file():
+        sys.stdout.flush()
+        subprocess.run([sys.executable, str(collect)], check=False)
+    sys.exit(0 if passed else 1)
 
 
 if __name__ == "__main__":

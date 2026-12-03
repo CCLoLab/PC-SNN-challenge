@@ -228,7 +228,7 @@ $`k`$ is then low-passed like the errors, giving the eligibility trace $`\lambda
 
 ![Eligibility of one synapse](figures/eligibility.png)
 
-This follows the synapse "hidden unit 8 → output class 3" in the sample above:
+This follows the synapse "hidden unit 8 → output class 3" in the sample above. First, what it should learn: hidden unit 8 is the hidden neuron this 3 makes fire the most. Before training the weights are random, so its response to this 3 is luck; but when it fires, output 3 fires too little (the teacher wants 8 spikes) while outputs 4 and 6 fire too much. So 8 → 3 should grow, and 8 → 4 and 8 → 6 should shrink. The four rows show how the eligibility works out, step by step, how much 8 → 3 should grow:
 
 - **Row 1**: presynaptic spikes, when hidden unit 8 fires.
 - **Row 2**: output neuron 3's voltage (orange) and the surrogate slope (grey). The slope is large only when the voltage is near 1.

@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>因果 PC-SNN 速度賽</title>
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+<script src="pcsnn.js" defer></script>
+<script src="vendor/katex/katex.min.js" defer></script>
+<script src="vendor/katex/auto-render.min.js" defer></script>
+<script src="intro.js" defer></script>
+</head>
+<body>
+<header class="masthead">
+  <div>
+    <h1 id="title">因果 PC-SNN 速度賽</h1>
+    <p id="subtitle" class="secondary"></p>
+  </div>
+  <div class="masthead-side">
+    <p id="updated" class="muted" aria-live="polite">讀取結果中…</p>
+    <button id="theme" type="button"></button>
+  </div>
+  <nav class="tabs" aria-label="頁面">
+    <a href="#results" data-view="results">成績</a>
+    <a href="#intro" data-view="intro">PC-SNN 是什麼</a>
+  </nav>
+</header>
+
+<main id="results-view">
+  <section id="hero" class="hero" aria-live="polite"></section>
+
+  <section class="card" aria-labelledby="speed-title">
+    <h2 id="speed-title">速度排行</h2>
+    <p class="secondary">長條是比 NumPy 參考版快幾倍，旁邊是牆鐘時間中位數。參考版在評測機上跑 <span id="baseline-time">—</span>。灰色是參考提交，不排名。</p>
+    <div id="speed-chart" class="chart"></div>
+  </section>
+
+  <section class="card" aria-labelledby="wall-title">
+    <h2 id="wall-title">牆鐘時間：GPU 啟動另外標出</h2>
+    <p class="secondary">只列參賽和主辦的版本。灰色是 GPU 從建立裝置到編好著色器的時間，這時還沒開始訓練；評測量的冷啟動時間包含這一段。</p>
+    <div class="legend">
+      <span class="legend-item"><span class="swatch" style="background: var(--other)"></span>GPU 啟動：建立裝置、緩衝區、著色器</span>
+      <span class="legend-item"><span class="swatch" style="background: var(--s1)"></span>其餘：訓練、讀寫、行程啟動</span>
+    </div>
+    <div id="wall-chart" class="chart"></div>
+    <details>
+      <summary>看數字</summary>
+      <div id="wall-table" class="table-wrap"></div>
+    </details>
+  </section>
+
+  <section class="card" aria-labelledby="stage-title">
+    <h2 id="stage-title">時間花在哪裡</h2>
+    <p class="secondary">評測之外另外跑一次取樣分析。CPU 程式是所有執行緒加總的 CPU 時間，所以多執行緒的版本會比牆鐘時間長；「執行緒等待」是執行緒空轉、等其他執行緒做完的時間。CUDA 程式是 GPU 上各 kernel 的時間。各段在算什麼，見<a href="#intro-stages">每一步在算什麼</a>。</p>
+    <div id="stage-legend" class="legend"></div>
+    <div id="stage-chart" class="chart"></div>
+    <details id="stage-details">
+      <summary>看數字</summary>
+      <div id="stage-table" class="table-wrap"></div>
+    </details>
+  </section>
+
+  <section class="card" aria-labelledby="trick-title">
+    <h2 id="trick-title">用了哪些招</h2>
+    <div id="trick-table" class="table-wrap"></div>
+    <p class="scroll-hint">表格可以左右滑動</p>
+    <dl id="trick-notes" class="trick-notes"></dl>
+  </section>
+
+  <section class="card" aria-labelledby="table-title">
+    <h2 id="table-title">完整結果</h2>
+    <div id="result-table" class="table-wrap"></div>
+    <p class="scroll-hint">表格可以左右滑動</p>
+  </section>
+</main>
+
+<main id="intro-view" hidden>
+  <section class="card" aria-labelledby="intro-title">
+    <h2 id="intro-title">會放脈衝的預測編碼網路</h2>
+    <p>網路看一張 8×8 的手寫數字，判斷它是 0 到 9 的哪一個。神經元之間只傳 0 或 1 的脈衝。學習時，每一層只用自己的預測誤差調整權重，不需要從輸出端把梯度一層層傳回來（反向傳播）。訓練只沿時間往前算，所以叫「因果」。</p>
+    <p>比賽的規則全部固定：同一份資料、同一組初始權重、同一套學習規則，訓練 100 輪。比的是在評測機 Jetson Orin Nano 上跑完要多久。</p>
+    <div class="tiles">
+      <div class="tile"><p class="tile-label">網路，全是 IF 神經元</p><p class="tile-value">64 → 32 → 10</p></div>
+      <div class="tile"><p class="tile-label">每張圖跑</p><p class="tile-value">32 步</p></div>
+      <div class="tile"><p class="tile-label">權重更新（17 批 × 100 輪）</p><p class="tile-value">1,700 次</p></div>
+      <div class="tile"><p class="tile-label">NumPy 參考版在評測機上</p><p class="tile-value">約 3 分鐘</p></div>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="intro-if">
+    <h2 id="intro-if">脈衝：積分放電（IF）神經元</h2>
+    <p>每一步把收到的電荷加進電位；電位到 1 就放一顆脈衝並扣掉 1，剩下的留到下一步。沒有漏電，不放電時電位不變。輸入層每個像素一顆 IF，每步收到 0.5 × 亮度的電荷，所以越亮的像素放電越多：放電次數約等於「每步電荷 × 32」。</p>
+    <label class="slider-label" for="if-brightness">像素亮度</label>
+    <input id="if-brightness" type="range" min="0" max="16" step="1" value="10">
+    <p id="if-readout" class="secondary" aria-live="polite"></p>
+    <div id="if-chart" class="demo-chart"></div>
+    <div class="legend">
+      <span class="legend-item"><span class="line-key"></span>電位</span>
+      <span class="legend-item"><span class="dot-key"></span>放電</span>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="intro-input">
+    <h2 id="intro-input">一張圖變成脈衝</h2>
+    <p>左邊是驗證集裡的一張數字，右邊是 64 個輸入神經元在 32 步裡的放電：每一列是一個像素，每一格是一顆脈衝。亮度相同的像素，脈衝時間完全一樣。把滑鼠移到像素或下面的亮度上，會標出同一組：它們可以合成一組一起算，這就是「輸入分組」那招。</p>
+    <div id="digit-picker" class="picker" role="group" aria-label="選一個數字"></div>
+    <div class="digit-demo">
+      <div id="digit-image" class="digit-image" aria-hidden="true"></div>
+      <div class="digit-raster-box">
+        <div id="digit-raster-box"></div>
+        <p class="raster-caption">橫軸是 32 個時間步；由上往下每 8 列是圖上的一行像素。</p>
+      </div>
+    </div>
+    <p id="digit-summary" class="secondary" aria-live="polite"></p>
+    <div id="digit-groups" class="group-chips" role="group" aria-label="亮度相同的像素"></div>
+  </section>
+
+  <section class="card" aria-labelledby="intro-stages">
+    <h2 id="intro-stages">每一步在算什麼</h2>
+    <p>訓練時，一批 64 張圖一起跑 32 步。每一步依序做下面四件事；顏色和名稱跟成績頁<a href="#stage-title">「時間花在哪裡」</a>那張圖一樣。</p>
+    <ol class="stage-steps">
+      <li>
+        <p class="stage-chip"><span class="swatch" style="background: var(--s3)"></span>電荷（加權和）</p>
+        <p>輸入脈衝乘上 W₀ 再加 b₀，得到隱藏層的電荷；隱藏層的脈衝乘上 W₁ 再加 b₁，得到輸出層的電荷。脈衝只有 0 和 1，所以只要把有放電的那幾列權重加起來。</p>
+      </li>
+      <li>
+        <p class="stage-chip"><span class="swatch" style="background: var(--s2)"></span>IF 神經元</p>
+        <p>隱藏層有兩組 IF：「預測」只收電荷，「表徵」再加上一步算好的回饋。輸出層一組 IF，讀的是表徵的脈衝。</p>
+      </li>
+      <li>
+        <p class="stage-chip"><span class="swatch" style="background: var(--s4)"></span>誤差、斜率、回饋</p>
+        <p>隱藏誤差是低通（表徵 − 預測），輸出誤差是低通（教師 − 輸出）；正確類別每 4 步收到一顆教師脈衝。放電是階梯，不可微，學習時改用電位算出的平滑 surrogate 斜率 g。回饋 f = clip(8 · (eʸ ⊙ gʸ) W₁ᵀ − 0.25 · eʰ, ±0.5)，下一步才加進表徵。</p>
+      </li>
+      <li>
+        <p class="stage-chip"><span class="swatch" style="background: var(--s1)"></span>eligibility／梯度</p>
+        <p>每條突觸記住它的權重至今對放電的影響，叫 eligibility λ。梯度是每一步「−誤差 × λ」的總和。32 步跑完，整批一次做 SGD。</p>
+      </li>
+    </ol>
+    <p>推論時只剩前饋：輸入 IF → 隱藏 IF → 輸出 IF，32 步裡放電最多的輸出就是答案。誤差、回饋和第二組隱藏神經元只在學習時需要。</p>
+    <p>eligibility 對輸入脈衝是線性的，所以也可以等 32 步前向跑完，再倒著把梯度整理出來，計算量少很多，結果相同。這要先存下整段時間的活動，需要即時學習的神經形態晶片做不到；這個比賽允許，見「用了哪些招」的「反向整理梯度」。</p>
+  </section>
+
+  <section class="card" aria-labelledby="intro-synapse">
+    <h2 id="intro-synapse">一條突觸怎麼學</h2>
+    <p>這裡跑的是比賽真正的網路：初始權重，還沒訓練。看同一張數字，以及這張圖讓它放電最多的那個隱藏神經元。訓練前權重是隨機的，它對這張圖有反應只是剛好。下面是它連到三個輸出的三條突觸：這張圖讓一條加強、一條減弱、一條不變。</p>
+    <p class="secondary">顏色分兩套：權重本身用不帶顏色的長條；<strong>藍、紅、灰只表示這張圖帶來的變化</strong>：藍色是權重加大，紅色是變小，灰色是不變。下面每張圖裡的藍、紅、灰線，就是那條權重會加大、變小、不變的突觸。</p>
+    <div class="syn-context">
+      <figure><div id="syn-image" class="digit-image small" aria-hidden="true"></div><figcaption>這張圖</figcaption></figure>
+      <figure class="syn-weights"><div id="syn-weights"></div><figcaption id="syn-weights-caption"></figcaption></figure>
+      <ul id="syn-key" class="syn-key" aria-live="polite"><li>載入網路中…</li></ul>
+    </div>
+    <p class="secondary">每一步旁邊的小網路圖跟<a href="https://github.com/CCLoLab/PC-SNN-challenge/blob/main/docs/tutorial.zh.md">圖解教學</a>的架構圖一樣：三角形是一群 IF 神經元，圓圈是誤差；箭頭是權重，圓點是興奮、橫槓是抑制，虛線是回饋和學習。實心黑色是這一步用到的部分。</p>
+    <p class="secondary">五步合起來就是連鎖律。要減少的是誤差平方的平均 $E = \frac{1}{32}\sum_t E_t$，每一步 $E_t = \tfrac{1}{2} e_t^2$，所以 $\Delta W = -\partial E / \partial W$，拆開是一串偏導相乘。第一個因子 $\partial E_t / \partial e_t$ 就是 $e_t$ 自己，因為 $\tfrac{1}{2} e_t^2$ 對 $e_t$ 微分就是 $e_t$；再乘上 $\lambda_t$，$e_t \lambda_t$ 是 $-\partial E_t / \partial W$，不是 $E_t$。$s$ 是輸出的脈衝，$u$ 是它重置前的電位。每一步上方都是同一條式子，黑色的是這一步算的部分，括號下面是它代表的偏導。第二行把 $\lambda_t$ 展開。</p>
+    <div id="syn-rows" class="formula-rows">
+      <div class="formula-row">
+        <div class="formula-head">
+          <p class="formula-step">1. 突觸前的脈衝</p>
+          <div data-chain="pre"></div>
+        </div>
+        <div class="formula-text">
+          <p class="formula">$a_t$ = 隱藏神經元第 $t$ 步有沒有放電（0 或 1）</p>
+          <p id="note-pre" class="formula-note"></p>
+          <div class="net" data-net="pre"></div>
+        </div>
+        <div id="fig-pre" class="formula-figure"></div>
+      </div>
+      <div class="formula-row">
+        <div class="formula-head">
+          <p class="formula-step">2. 輸出的 surrogate 斜率</p>
+          <div data-chain="slope"></div>
+        </div>
+        <div class="formula-text">
+          <p class="formula">$\displaystyle g_t = \frac{0.5}{\left(1 + \lvert u_t - 1 \rvert / 0.5\right)^2}$</p>
+          <p class="formula-note">$u_t$ 是輸出神經元重置前的電位。放電是階梯，真正的梯度只有在電位剛好等於 1 時是無限大，其他地方都是 0，所以每一步都是 0，沒辦法拿來學。surrogate 斜率把它攤成一個平滑的峰：越接近閾值 1，$g_t$ 越大，表示權重動一點，放電與否就可能改變。</p>
+          <div class="net" data-net="slope"></div>
+        </div>
+        <div id="fig-slope" class="formula-figure">
+          <p class="fig-title">斜率對電位：<span class="key-surrogate">surrogate $g(u)$</span>和<span class="key-true">真正的梯度</span>；點是兩個例子 32 步的電位</p>
+          <div id="fig-gu"></div>
+          <p id="pos-title" class="fig-title example-title"></p>
+          <div id="fig-u-pos"></div>
+          <div id="fig-g-pos"></div>
+          <p id="neg-title" class="fig-title example-title"></p>
+          <div id="fig-u-neg"></div>
+          <div id="fig-g-neg"></div>
+          <p id="volt-note" class="fig-note"></p>
+        </div>
+      </div>
+      <div class="formula-row">
+        <div class="formula-head">
+          <p class="formula-step">3. eligibility</p>
+          <div data-chain="trace"></div>
+        </div>
+        <div class="formula-text">
+          <p class="formula">$\begin{aligned} d_t &amp;= p_t + a_t \\ \lambda_t &amp;= (1 - \alpha)\, \lambda_{t-1} + \alpha\, g_t d_t \\ p_{t+1} &amp;= (1 - g_t)\, d_t \end{aligned}$</p>
+          <p class="formula-note">$\lambda$ 才是 eligibility trace，第 5 步拿它乘誤差。它是 $g_t d_t$ 的低通：每一步留下 $1 - \alpha$ 的舊值，加進 $\alpha$ 的新值，$\alpha \approx 0.39$。$p$ 是中間量，記這條權重至今對輸出電位的影響：突觸前每放一次電就加 1，輸出可能放電時被扣掉一部分，剩下的帶到下一步。三條突觸的 $a$ 一樣，差別只在各自輸出的 $g$。</p>
+          <div class="net" data-net="trace"></div>
+        </div>
+        <div id="fig-trace" class="formula-figure"></div>
+      </div>
+      <div class="formula-row">
+        <div class="formula-head">
+          <p class="formula-step">4. 輸出的誤差</p>
+          <div data-chain="error"></div>
+        </div>
+        <div class="formula-text">
+          <p class="formula">$e_t = (1 - \alpha)\, e_{t-1} + \alpha\, (\text{教師}_t - \text{輸出}_t)$</p>
+          <p id="note-error" class="formula-note"></p>
+          <div class="net" data-net="error"></div>
+        </div>
+        <div id="fig-error" class="formula-figure"></div>
+      </div>
+      <div class="formula-row">
+        <div class="formula-head">
+          <p class="formula-step">5. 權重更新</p>
+          <div data-chain="sum"></div>
+        </div>
+        <div class="formula-text">
+          <p class="formula">$\displaystyle \Delta W = \frac{1}{32} \sum_t e_t\, \lambda_t$</p>
+          <p class="formula-note">圖是累加到第 $t$ 步的和。$\lambda$ 和 $e$ 都不是 0 的那幾步才會動到權重：$e$ 的正負決定加強或減弱。</p>
+          <div class="net" data-net="sum"></div>
+        </div>
+        <div id="fig-sum" class="formula-figure"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="intro-more">
+    <h2 id="intro-more">想知道更多</h2>
+    <ul class="link-list">
+      <li><a href="https://github.com/CCLoLab/PC-SNN-challenge/blob/main/docs/tutorial.zh.md">圖解教學</a>：從梯度、反向傳播講到脈衝、surrogate 斜率和 eligibility（<a href="https://github.com/CCLoLab/PC-SNN-challenge/blob/main/docs/tutorial.en.md">English</a>）</li>
+      <li><a href="https://github.com/CCLoLab/PC-SNN-challenge/blob/main/docs/causal_pc_math.md">數學筆記</a>：每一條公式和推導</li>
+      <li><a href="https://github.com/CCLoLab/PC-SNN-challenge/blob/main/docs/contest.md">比賽規則</a>：怎麼驗收、怎麼交</li>
+    </ul>
+  </section>
+</main>
+
+<div id="tooltip" class="tooltip" role="tooltip" hidden></div>
+</body>
+</html>

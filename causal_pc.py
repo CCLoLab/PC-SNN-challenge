@@ -45,31 +45,36 @@ class IF:
 
         Returns the pre-reset voltage (for the surrogate slope) and the spikes.
         """
-        u = self.voltage + charge
-        spikes = (u >= THRESHOLD).astype(float)
-        self.voltage = u - THRESHOLD * spikes
+        u = self.voltage + charge                  # u_t = v_t + q_t
+        spikes = (u >= THRESHOLD).astype(float)    # s_t = 1[u_t >= theta]
+        self.voltage = u - THRESHOLD * spikes      # v_{t+1} = u_t - theta s_t
         return u, spikes
 
 
 class Eligibility:
     """How each weight of one layer moves that layer's predicted-spike trace.
 
+    Per synapse w, in the symbols of docs/causal_pc_math.md section 3:
+      voltage  p_t = dv_t/dw, the weight's effect on the voltage, carried over
+               steps; it holds d_t = du_t/dw while a step adds its input
+      spike    k_t = g_t d_t, the weight's effect on this step's spike
+      trace    lambda_t = dz_t/dw, the eligibility trace: k low-passed like the error
     The bias counts as one more input that is always 1, so arrays have
     n_in + 1 rows; the last row belongs to the bias.
     """
 
     def __init__(self, batch, n_in, n_out):
-        self.voltage = np.zeros((batch, n_in + 1, n_out))  # d(voltage)/d(weight), carried over steps
-        self.trace = np.zeros_like(self.voltage)            # d(predicted trace)/d(weight)
-        self.gradient = np.zeros((n_in + 1, n_out))         # running sum of -error * trace
+        self.voltage = np.zeros((batch, n_in + 1, n_out))  # p_0 = 0
+        self.trace = np.zeros_like(self.voltage)            # lambda = 0 before step 0
+        self.gradient = np.zeros((n_in + 1, n_out))         # -sum over samples and steps of e lambda
 
     def update(self, pre_spikes, slope, error):
-        pre = np.concatenate([pre_spikes, np.ones((len(pre_spikes), 1))], axis=1)
-        self.voltage += pre[:, :, None]              # this step's charge adds the input spike
-        spike = self.voltage * slope[:, None, :]     # chain rule through the surrogate
-        self.voltage -= THRESHOLD * spike            # a spike subtracts the threshold
-        self.trace += ALPHA * (spike - self.trace)   # same low-pass as the error
-        self.gradient -= np.einsum("nj,nij->ij", error, self.trace)
+        pre = np.concatenate([pre_spikes, np.ones((len(pre_spikes), 1))], axis=1)  # a_t
+        self.voltage += pre[:, :, None]              # d_t = p_t + a_t
+        spike = self.voltage * slope[:, None, :]     # k_t = g_t d_t (chain rule through the surrogate)
+        self.voltage -= THRESHOLD * spike            # p_{t+1} = d_t - theta k_t (the reset)
+        self.trace += ALPHA * (spike - self.trace)   # lambda_t = (1 - alpha) lambda_{t-1} + alpha k_t
+        self.gradient -= np.einsum("nj,nij->ij", error, self.trace)  # -= sum_n e_t lambda_t
 
 
 class CausalPC:
@@ -117,29 +122,37 @@ class CausalPC:
         back = self.feedback_weights()
         energy = 0.0
 
+        # Symbols as in docs/causal_pc_math.md, except that the weights keep the
+        # code's names: W0 (input to hidden) and W1 (hidden to output) are the
+        # math notes' W_1 and W_2.
         for t in range(STEPS):
-            _, inputs = encoder.step(INPUT_GAIN * x)
-            hidden_charge = inputs @ w0 + b0
-            u_prediction, predicted = prediction.step(hidden_charge)
-            _, hidden_spikes = representation.step(hidden_charge + feedback)
-            u_output, output_spikes = output.step(hidden_spikes @ w1 + b1)
-            teacher = target if t % TEACHER_EVERY == TEACHER_EVERY - 1 else 0.0
+            _, inputs = encoder.step(INPUT_GAIN * x)                    # a_t
+            hidden_charge = inputs @ w0 + b0                            # q^h_t = a_t W0 + b0
+            u_prediction, predicted = prediction.step(hidden_charge)    # hat h_t
+            _, hidden_spikes = representation.step(hidden_charge + feedback)  # h_t, charge q^h_t + f_t
+            u_output, output_spikes = output.step(hidden_spikes @ w1 + b1)    # hat y_t, charge q^y_t
+            teacher = target if t % TEACHER_EVERY == TEACHER_EVERY - 1 else 0.0  # y_t
 
+            # e^h_t = (1 - alpha) e^h_{t-1} + alpha (h_t - hat h_t)
+            # e^y_t = (1 - alpha) e^y_{t-1} + alpha (y_t - hat y_t)
             hidden_error += ALPHA * (hidden_spikes - predicted - hidden_error)
             output_error += ALPHA * (teacher - output_spikes - output_error)
-            energy += 0.5 * (np.sum(hidden_error ** 2) + np.sum(output_error ** 2))
+            energy += 0.5 * (np.sum(hidden_error ** 2) + np.sum(output_error ** 2))  # E
 
-            output_slope = surrogate_slope(u_output)
+            # lambda of W0 from a_t, g^h_t (prediction voltage) and e^h_t;
+            # lambda of W1 from h_t, g^y_t and e^y_t.
+            output_slope = surrogate_slope(u_output)                    # g^y_t
             eligibility[0].update(inputs, surrogate_slope(u_prediction), hidden_error)
             eligibility[1].update(hidden_spikes, output_slope, output_error)
 
             # Feedback for the next step only; learning treats it as given.
+            # f_{t+1} = clip(gamma (e^y_t * g^y_t) W1^T - 0.25 e^h_t, -0.5, 0.5)
             message = (output_error * output_slope) @ back
             feedback = np.clip(self.feedback_gain * message - FEEDBACK_LEAK * hidden_error,
                                -FEEDBACK_CLIP, FEEDBACK_CLIP)
 
         scale = n * STEPS
-        dw = [e.gradient[:-1] / scale for e in eligibility]
+        dw = [e.gradient[:-1] / scale for e in eligibility]  # G = -(1/NT) sum e lambda
         db = [e.gradient[-1] / scale for e in eligibility]
         return energy / scale, dw, db
 

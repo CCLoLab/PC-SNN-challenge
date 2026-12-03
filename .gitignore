@@ -10,3 +10,8 @@ artifacts/contest/*
 !artifacts/contest/check.npz
 !artifacts/contest/inputs.txt
 !artifacts/contest/check.txt
+# The results page's data is generated on the judging machine.
+site/results.json
+site/results.json.part
+site/results.tmp
+site/stages.json

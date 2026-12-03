@@ -2,6 +2,7 @@
 import contextlib
 import importlib.util
 import io
+import json
 import sys
 import tempfile
 import unittest
@@ -160,6 +161,11 @@ class JudgeTests(unittest.TestCase):
         self.assertTrue((self.folder / "built").exists())
         self.assertIn("all 10 fields match", output)
         self.assertIn("PASS: median", output)
+        record = json.loads((Path(self.tmp.name) / "out" / "judge.json").read_text())
+        self.assertEqual((record["passed"], record["stage"], record["total"]), (True, "done", 360))
+        self.assertEqual(len(record["seconds"]), 2)
+        self.assertEqual(record["median"], round(sorted(record["seconds"])[0] / 2 + sorted(record["seconds"])[1] / 2, 4))
+        self.assertIsNotNone(record["build_seconds"])
 
     def test_plain_text_submission_without_numpy(self):
         # Everything through the .txt files: check.sh copies the answers that
@@ -182,6 +188,21 @@ awk '/^[a-z]/ { keep = ($1 ~ /^(weight|bias)_[01]$/) }
         self.assertFalse(passed)
         self.assertIn("write only one", output)
 
+    def test_run_stderr_is_saved_and_gpu_phases_are_read(self):
+        self.write("run.sh", UNTRAINED_RUN + 'echo "device done at 1.5ms" >&2\n'
+                   'echo "buffers and pipelines done at 2.5ms" >&2\necho "training done at 10ms" >&2\n')
+        with patch.object(judge, "PASS_PERCENT", 0):
+            passed, output = self.run_judge()
+        self.assertTrue(passed, output)
+        out = Path(self.tmp.name) / "out"
+        self.assertIn("training done at 10ms", (out / "run_1.stderr.txt").read_text())
+        spec = importlib.util.spec_from_file_location("collect", judge.HERE / "site" / "collect.py")
+        assert spec and spec.loader
+        collect = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(collect)
+        phases = collect.phases(out, json.loads((out / "judge.json").read_text()))
+        self.assertEqual((phases["run"], phases["device"], phases["setup"], phases["training"]), (1, 0.0015, 0.001, 0.0075))
+
     def test_untrained_weights_fail_on_accuracy(self):
         passed, output = self.run_judge()
         self.assertFalse(passed)
@@ -198,6 +219,9 @@ np.savez(sys.argv[2], **a)
         self.assertFalse(passed)
         self.assertIn("FAIL  voltage", output)
         self.assertNotIn("run.sh, run 1", output)
+        record = json.loads((Path(self.tmp.name) / "out" / "judge.json").read_text())
+        self.assertEqual((record["passed"], record["stage"]), (False, "check"))
+        self.assertTrue(record["problems"][0].startswith("voltage"))
 
     def test_crash_missing_file_and_timeout(self):
         self.write("build.sh", "exit 3\n")

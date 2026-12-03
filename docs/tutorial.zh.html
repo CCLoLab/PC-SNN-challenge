@@ -571,7 +571,12 @@ surrogate 斜率。</li>
 <img src="figures/eligibility.png" alt="一條突觸的 eligibility" />
 <figcaption aria-hidden="true">一條突觸的 eligibility</figcaption>
 </figure>
-<p>這張圖追蹤上面那個樣本裡「隱藏單元 8 → 輸出類別 3」這條突觸：</p>
+<p>這張圖追蹤上面那個樣本裡「隱藏單元 8 → 輸出類別
+3」這條突觸。先說它該學到什麼：隱藏單元 8 是這張 3
+讓它放電最多的隱藏神經元。訓練前權重是隨機的，它對這張 3
+有反應只是剛好；可是它放電的時候，輸出 3 放得不夠（教師要 8 次），輸出 4
+和 6 卻放太多。所以 8 → 3 應該加強，8 → 4 和 8 → 6 應該減弱。下面四列是
+eligibility 怎麼一步一步算出 8 → 3 該加強多少：</p>
 <ul>
 <li><strong>第一列</strong>：突觸前的脈衝（隱藏單元 8
 放電的時間）。</li>

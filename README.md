@@ -30,6 +30,7 @@ uv run python make_figures.py            # 重畫教學圖，約三分鐘
 | `test_judge.py` | 檢查 `judge.py` 的比對、驗收和整個評測流程 |
 | `submissions/reference/` | 參考提交：NumPy 參考版包成提交格式，示範資料夾結構 |
 | `submissions/reference-lua/` | 第二份參考提交：純 Lua 重寫、由 LuaJIT 執行，示範讀寫純文字檔 |
+| `site/` | 比賽當晚的結果頁：Orin 評測，筆電在區網顯示，見 [site/README.md](site/README.md) |
 | `data.py` | digits 資料與固定的訓練／驗證／測試切分 |
 | `test_causal_pc.py` | 拿數學筆記的獨立重寫版檢查參考實作和 `check.npz` |
 | `mlp.py`、`train_mlp.py` | 教學第 1 節：手寫反向傳播的 MLP |

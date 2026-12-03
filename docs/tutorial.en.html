@@ -721,7 +721,13 @@ The weight’s gradient is the sum over steps of
 <figcaption aria-hidden="true">Eligibility of one synapse</figcaption>
 </figure>
 <p>This follows the synapse “hidden unit 8 → output class 3” in the
-sample above:</p>
+sample above. First, what it should learn: hidden unit 8 is the hidden
+neuron this 3 makes fire the most. Before training the weights are
+random, so its response to this 3 is luck; but when it fires, output 3
+fires too little (the teacher wants 8 spikes) while outputs 4 and 6 fire
+too much. So 8 → 3 should grow, and 8 → 4 and 8 → 6 should shrink. The
+four rows show how the eligibility works out, step by step, how much 8 →
+3 should grow:</p>
 <ul>
 <li><strong>Row 1</strong>: presynaptic spikes, when hidden unit 8
 fires.</li>
