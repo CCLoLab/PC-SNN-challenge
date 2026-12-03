@@ -9,9 +9,9 @@ collect.py then attaches it to that submission's results. This is one extra run
 of run.sh, separate from judging; it does not change any timing.
 
 CPU (default): copies the folder to a temporary directory, builds the copy with
-debug information added (CC="gcc -g", CFLAGS and CXXFLAGS += -g,
-CARGO_PROFILE_RELEASE_DEBUG=true, and gcc/cc/g++/c++/clang/clang++ on PATH
-wrapped to add -g; the submission's own optimization flags stay),
+debug information added (gcc/cc/g++/c++/clang/clang++ on PATH wrapped to add
+-g, CFLAGS and CXXFLAGS += -g, CARGO_PROFILE_RELEASE_DEBUG=true; the
+submission's own optimization flags stay),
 and records one run with samply. Every sample in the submission's own
 executables is resolved with llvm-symbolizer, or addr2line where that is
 missing, inlined frames included. The innermost frame is tried against the
@@ -73,12 +73,12 @@ def prepare(folder, work, debug):
     shutil.copytree(folder, copy, ignore=shutil.ignore_patterns("target", ".venv", "__pycache__"))
     extra = {}
     if debug:
-        extra = {"CC": f"{os.environ.get('CC', 'gcc')} -g",
-                 "CFLAGS": f"{os.environ.get('CFLAGS', '')} -g".strip(),
+        extra = {"CFLAGS": f"{os.environ.get('CFLAGS', '')} -g".strip(),
                  "CXXFLAGS": f"{os.environ.get('CXXFLAGS', '')} -g".strip(),
                  "CARGO_PROFILE_RELEASE_DEBUG": "true"}
-        # A build.sh that names its compiler outright (CC=gcc) ignores the
-        # variables above, so the compilers on PATH also get wrappers adding -g.
+        # C and C++ builds get -g from wrappers around the compilers on PATH,
+        # which also covers a build.sh that names its compiler outright (CC=gcc).
+        # CC itself is left alone: CC="gcc -g" breaks a build.sh that runs "$CC".
         shims, path = work / "debug-cc", script_env()["PATH"]
         shims.mkdir()
         for name in ("gcc", "cc", "g++", "c++", "clang", "clang++"):
