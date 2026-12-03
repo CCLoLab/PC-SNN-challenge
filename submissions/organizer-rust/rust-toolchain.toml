@@ -1,0 +1,4 @@
+# The Orin has Rust 1.95.0; build with the same version everywhere.
+[toolchain]
+channel = "1.95.0"
+profile = "minimal"

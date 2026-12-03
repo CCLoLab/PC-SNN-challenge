@@ -1,0 +1,243 @@
+{
+  "machine": {
+    "host": "lablcc-desktop",
+    "platform": "Linux-5.15.199-tegra-aarch64-with-glibc2.35",
+    "processor": "aarch64",
+    "cpus": 6,
+    "python": "3.15.2",
+    "rustc": "rustc 1.95.0 (59807616e 2026-04-14)",
+    "bash": "/usr/bin/bash",
+    "date": "2026-11-30T11:32:18+00:00"
+  },
+  "runs": 3,
+  "steps": [
+    {
+      "commit": "006e0d8",
+      "label": "baseline",
+      "change": "direct port of causal_pc.py, float64, one thread",
+      "env": {},
+      "build_seconds": 9.07,
+      "seconds": [
+        26.08,
+        26.152,
+        26.159
+      ],
+      "correct": 335,
+      "total": 360,
+      "problems": [],
+      "median": 26.152
+    },
+    {
+      "commit": "80f331e",
+      "label": "reuse buffers",
+      "change": "batch buffers allocated once; iterator loops compile to SIMD",
+      "env": {},
+      "build_seconds": 9.1,
+      "seconds": [
+        22.931,
+        22.874,
+        22.865
+      ],
+      "correct": 335,
+      "total": 360,
+      "problems": [],
+      "median": 22.874
+    },
+    {
+      "commit": "87e3dd9",
+      "label": "dedup rows",
+      "change": "layer-0 eligibility: one row per distinct pixel value",
+      "env": {},
+      "build_seconds": 9.35,
+      "seconds": [
+        12.635,
+        12.678,
+        12.666
+      ],
+      "correct": 335,
+      "total": 360,
+      "problems": [],
+      "median": 12.666
+    },
+    {
+      "commit": "67b427f",
+      "label": "credit per row",
+      "change": "layer-0 error x trace summed per row, added once per batch",
+      "env": {},
+      "build_seconds": 13.63,
+      "seconds": [
+        12.269,
+        11.33,
+        11.085
+      ],
+      "correct": 341,
+      "total": 360,
+      "problems": [],
+      "median": 11.33
+    },
+    {
+      "commit": "f35450f",
+      "label": "input groups",
+      "change": "group spike trains as bits and summed weight rows; no input neurons",
+      "env": {},
+      "build_seconds": 13.97,
+      "seconds": [
+        13.045,
+        10.641,
+        10.371
+      ],
+      "correct": 340,
+      "total": 360,
+      "problems": [],
+      "median": 10.641
+    },
+    {
+      "commit": "c00cf36",
+      "label": "sample-major",
+      "change": "each sample runs all 32 steps before the next; state stays in L1",
+      "env": {},
+      "build_seconds": 9.93,
+      "seconds": [
+        10.061,
+        10.084,
+        10.133
+      ],
+      "correct": 337,
+      "total": 360,
+      "problems": [],
+      "median": 10.084
+    },
+    {
+      "commit": "a20dd5c",
+      "label": "rows in registers",
+      "change": "forward pass first, then each eligibility row runs all 32 steps in registers",
+      "env": {},
+      "build_seconds": 10.04,
+      "seconds": [
+        8.289,
+        8.284,
+        8.36
+      ],
+      "correct": 337,
+      "total": 360,
+      "problems": [],
+      "median": 8.289
+    },
+    {
+      "commit": "f5889b6",
+      "label": "forward micro",
+      "change": "iterator loops, transposed feedback weights, layer 1 rows in blocks of 10",
+      "env": {},
+      "build_seconds": 10.2,
+      "seconds": [
+        6.877,
+        6.873,
+        6.877
+      ],
+      "correct": 337,
+      "total": 360,
+      "problems": [],
+      "median": 6.877
+    },
+    {
+      "commit": "0024177",
+      "label": "float32",
+      "change": "type Real = f32: 4 values per 128-bit SIMD register; layer 0 rows 32 columns at a time",
+      "env": {},
+      "build_seconds": 10.12,
+      "seconds": [
+        4.299,
+        4.312,
+        4.302
+      ],
+      "correct": 339,
+      "total": 360,
+      "problems": [],
+      "median": 4.302
+    },
+    {
+      "commit": "d767601",
+      "label": "6 threads",
+      "change": "chunks of 4 samples taken by 6 threads; results independent of the thread count",
+      "env": {},
+      "build_seconds": 11.84,
+      "seconds": [
+        1.048,
+        1.045,
+        1.149
+      ],
+      "correct": 335,
+      "total": 360,
+      "problems": [],
+      "median": 1.048
+    },
+    {
+      "commit": "d767601",
+      "label": "reverse mode (not causal)",
+      "change": "eligibility credit from one backward pass per column",
+      "env": {
+        "PCSNN_ELIGIBILITY": "reverse"
+      },
+      "build_seconds": 11.87,
+      "seconds": [
+        0.824,
+        0.879,
+        0.911
+      ],
+      "correct": 339,
+      "total": 360,
+      "problems": [],
+      "median": 0.879
+    },
+    {
+      "commit": "1ea5bbb",
+      "label": "GPU (wgpu)",
+      "change": "one workgroup per sample, SGD on the device, 1,700 batches recorded up front",
+      "env": {
+        "PCSNN_DEVICE": "gpu"
+      },
+      "build_seconds": 151.84,
+      "seconds": [
+        0.861,
+        0.805,
+        0.806
+      ],
+      "correct": 338,
+      "total": 360,
+      "problems": [],
+      "median": 0.806
+    }
+  ],
+  "references": [
+    {
+      "name": "reference",
+      "label": "NumPy reference",
+      "env": {},
+      "build_seconds": 0.09,
+      "seconds": [
+        198.623,
+        172.03,
+        178.373
+      ],
+      "correct": 338,
+      "total": 360,
+      "problems": [],
+      "median": 178.373
+    },
+    {
+      "name": "reference-lua",
+      "label": "Lua reference (LuaJIT)",
+      "env": {},
+      "build_seconds": 17.31,
+      "seconds": [
+        105.054,
+        105.149,
+        105.152
+      ],
+      "correct": 335,
+      "total": 360,
+      "problems": [],
+      "median": 105.149
+    }
+  ]
+}
