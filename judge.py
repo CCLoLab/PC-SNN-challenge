@@ -7,9 +7,10 @@
 2. check.sh, compared with check.npz: floats within atol=1e-5, rtol=1e-4,
    spike results exactly. A failure here stops judging.
 3. run.sh, timed from the outside, --runs times (30-minute limit each).
-4. Each result is scored: right fields and shapes, finite values, and at least
-   90% validation accuracy from the reference free inference on the submitted
-   weights. The submitted predictions are only checked for format.
+4. After the last timed run, each result is scored: right fields and shapes,
+   finite values, and at least 90% validation accuracy from the reference free
+   inference on the submitted weights. The submitted predictions are only
+   checked for format.
 
 Every script runs as `bash <script> <args>` inside the submission folder: a
 plain shell, not a login shell, because login startup files are not part of a
@@ -261,19 +262,28 @@ def judge(folder, runs=1, out=None, name=None):
         return finish("check", problems)
     print(f"   all {len(ANSWERS)} fields match")
 
-    inputs = load(INPUTS)
-    total = record["total"] = len(inputs["y_val"])
+    # Every run is timed first and scored only after the last one. Scoring
+    # runs NumPy, whose OpenBLAS worker threads keep a core busy for a while
+    # after a matrix product; scored between runs, they slowed the next timed
+    # run of every multi-threaded entry on the Orin (by 12-80 ms).
+    timed = []
     for run in range(1, runs + 1):
         print(f"== run.sh, run {run} of {runs} (timed)", flush=True)
         result_path = out / f"result_{run}.npz"
         clear_output(result_path)
         status, seconds = run_script(folder, "run.sh", INPUTS, result_path, log=out / f"run_{run}.stderr.txt")
         result, problems = read_output(result_path, "run.sh") if status == 0 else (None, [failed("run.sh", status)])
-        correct = None
-        if not problems:
-            correct, _, problems = score_result(inputs, result)
+        if problems:
+            return finish(f"run {run}", problems)
+        print(f"   {seconds:.3f} s")
+        timed.append((result, seconds))
+
+    inputs = load(INPUTS)
+    total = record["total"] = len(inputs["y_val"])
+    for run, (result, seconds) in enumerate(timed, start=1):
+        correct, _, problems = score_result(inputs, result)
         if correct is not None:
-            print(f"   {seconds:.3f} s, validation {correct}/{total} ({correct / total:.2%})")
+            print(f"   run {run}: validation {correct}/{total} ({correct / total:.2%})")
         if problems:
             return finish(f"run {run}", problems)
         record["seconds"].append(round(seconds, 4))
